@@ -154,6 +154,9 @@ async function run() {
 
   const baseEnv = {
     ...process.env,
+    // Keep the mock isolated from real credentials now stored in local .env.
+    FB_APP_ID: 'app_1',
+    FB_APP_SECRET: 'secret_1',
     FB_GRAPH_URL: `http://127.0.0.1:${GRAPH_PORT}`,
     FB_GRAPH_VERSION: 'v23.0',
   };

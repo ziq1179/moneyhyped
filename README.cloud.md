@@ -36,6 +36,31 @@ production only; the container region is `iad1` and `TZ=Asia/Karachi`.
    Services and Daemons are currently Beta and must be enabled on the project.
 3. **Vercel Marketplace storage** — provision the three stores below.
 
+## Simple flow
+
+1. In Vercel, create and connect **Postgres**, **native Redis (TCP/TLS, 6.2+)**,
+   and **Blob** to the `moneyhyped` project.
+2. Locally, pull the injected values and push all configuration to Vercel:
+
+   ```powershell
+   vercel.cmd env pull --project moneyhyped .env.local
+   npm.cmd run cloud:env:sync
+   ```
+
+3. Bootstrap Postgres and import the rotated page tokens:
+
+   ```powershell
+   npm.cmd run cloud:setup -- --force
+   ```
+
+4. Deploy:
+
+   ```powershell
+   vercel.cmd --prod
+   ```
+
+`cloud:env:sync` reads `.env` and `.env.local` but never prints values.
+
 ### Vercel Marketplace setup
 
 1. Open the project → **Integrations → Marketplace → Storage**.
@@ -54,26 +79,20 @@ production only; the container region is `iad1` and `TZ=Asia/Karachi`.
 
 ### Refresh the Facebook tokens
 
-The current local page tokens were minted from short-lived user tokens and
-expire about an hour after generation. Generate non-expiring page tokens
-locally using the app's long-lived exchange; keep the values out of chat:
+The current page tokens were minted through the app's long-lived exchange and
+report `expires_at: 0` (non-expiring). Keep `FB_APP_ID`, `FB_APP_SECRET`, and a
+fresh `FB_USER_ACCESS_TOKEN` in local `.env` so they can be regenerated if a
+page role or app permission changes:
 
 ```powershell
-$env:FB_APP_ID="<app id>"
-$env:FB_APP_SECRET="<app secret>"
-$env:FB_USER_ACCESS_TOKEN="<fresh Graph Explorer user token>"
-
-# scopes: pages_show_list, pages_read_engagement, pages_manage_posts
 npm.cmd run fb:token -- --page 1324478354085216
 npm.cmd run fb:token -- --page 1360698820465218 --env-key FB_PAGE_TOKEN_1360698820465218
 npm.cmd run fb:token -- --page 882471261626431 --env-key FB_PAGE_TOKEN_882471261626431
 ```
 
-Restart the local daemons/worker afterwards, then run
-`npm.cmd run cloud:setup -- --force` so the new tokens replace the expired ones
-in Postgres (`--force` is required; without it existing tokens are kept). The
-three Quran posts already scheduled at 11:55 / 14:55 / 17:55 PKT were created
-before the old token expired and should still publish on schedule.
+Run `npm.cmd run cloud:env:sync` and `npm.cmd run cloud:setup -- --force` after
+rotating so Vercel and Postgres receive the new values. `--force` is required
+to replace existing tokens.
 
 ## Environment variables
 

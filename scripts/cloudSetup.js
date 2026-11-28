@@ -16,6 +16,9 @@ const { loadEnv } = require('../lib/loadEnv');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 loadEnv(path.join(ROOT_DIR, '.env'));
+// Vercel Marketplace values are pulled into .env.local locally. Load them too
+// so cloud bootstrap can see DATABASE_URL/REDIS_URL/BLOB_READ_WRITE_TOKEN.
+loadEnv(path.join(ROOT_DIR, '.env.local'));
 
 const { createCloudStore } = require('../lib/cloudStore');
 const { readConfig, TOKEN_PATTERN } = require('../lib/pageRegistry');
