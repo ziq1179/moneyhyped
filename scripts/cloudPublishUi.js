@@ -10,6 +10,11 @@
  */
 
 const path = require('path');
+const { loadEnv } = require('../lib/loadEnv');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
+loadEnv(path.join(ROOT_DIR, '.env'));
+
 const axios = require('axios');
 const { Queue } = require('bullmq');
 
@@ -31,7 +36,6 @@ const {
   QUEUE_NAME,
 } = require('../workers/uploadWorker');
 
-const ROOT_DIR = path.resolve(__dirname, '..');
 const HOST = process.env.PUBLISH_UI_HOST || '0.0.0.0';
 const PORT = Math.max(1, Number(process.env.PUBLISH_UI_PORT) || 3000);
 const GRAPH_BASE = String(process.env.FB_GRAPH_URL || 'https://graph.facebook.com').replace(/\/+$/, '');

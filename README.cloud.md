@@ -64,10 +64,11 @@ npm.cmd run fb:token -- --page 1360698820465218 --env-key FB_PAGE_TOKEN_13606988
 npm.cmd run fb:token -- --page 882471261626431 --env-key FB_PAGE_TOKEN_882471261626431
 ```
 
-Restart the local daemons/worker afterwards, then run `cloud:setup` again so the
-new tokens reach Postgres. The three Quran posts already scheduled at
-11:55 / 14:55 / 17:55 PKT were created before the old token expired and should
-still publish on schedule.
+Restart the local daemons/worker afterwards, then run
+`npm.cmd run cloud:setup -- --force` so the new tokens replace the expired ones
+in Postgres (`--force` is required; without it existing tokens are kept). The
+three Quran posts already scheduled at 11:55 / 14:55 / 17:55 PKT were created
+before the old token expired and should still publish on schedule.
 
 ## Environment variables
 
@@ -98,8 +99,8 @@ After the first deploy, create tables and import any bootstrap tokens:
 npm.cmd run cloud:setup
 ```
 
-Or run `node scripts/cloudSetup.js` as a one-off container/daemon with the same
-environment. It only prints page names, never token values.
+Or run `node scripts/cloudSetup.js --force` as a one-off container/daemon with
+the same environment. It only prints page names, never token values.
 
 ## Verify
 

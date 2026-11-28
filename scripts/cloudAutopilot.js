@@ -6,6 +6,11 @@
  */
 
 const path = require('path');
+const { loadEnv } = require('../lib/loadEnv');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
+loadEnv(path.join(ROOT_DIR, '.env'));
+
 const { createCloudStore, createCloudConfigStore } = require('../lib/cloudStore');
 const { createCloudPageRegistry } = require('../lib/cloudAdapters');
 const { createTopicGenerator } = require('../lib/groqTopics');
@@ -16,7 +21,6 @@ const {
 } = require('../lib/autopilotScheduler');
 const { enqueueUploadJob } = require('../workers/uploadWorker');
 
-const ROOT_DIR = path.resolve(__dirname, '..');
 const args = new Set(process.argv.slice(2));
 const once = args.has('--once');
 const force = args.has('--force');

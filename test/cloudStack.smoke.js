@@ -197,6 +197,53 @@ async function run() {
   await new Promise((resolve) => server.close(resolve));
   console.log('ok  - remote artifacts are downloaded to /tmp and released');
 
+  // ---------- cloudSetup --force replaces stored tokens ----------
+  const saved = [];
+  let markClosed;
+  const closed = new Promise((resolve) => {
+    markClosed = resolve;
+  });
+  const setupStore = {
+    init: async () => {},
+    getPageToken: async (pageId) =>
+      pageId === '1324478354085216' ? `EAA${'X'.repeat(80)}` : null,
+    savePageToken: async (entry) => saved.push(entry),
+    close: async () => markClosed(),
+  };
+  const cloudStorePath = require.resolve('../lib/cloudStore');
+  const loadEnvPath = require.resolve('../lib/loadEnv');
+  const setupScriptPath = require.resolve('../scripts/cloudSetup');
+  const originalStoreExports = require.cache[cloudStorePath].exports;
+  // Keep the real .env out of this isolated test.
+  require(loadEnvPath);
+  const originalLoadEnvExports = require.cache[loadEnvPath].exports;
+  require.cache[loadEnvPath].exports = { ...originalLoadEnvExports, loadEnv: () => ({}) };
+  const originalArgv = process.argv;
+  const originalToken = process.env.FB_PAGE_ACCESS_TOKEN;
+  const freshToken = `EAA${'D'.repeat(80)}`;
+  require.cache[cloudStorePath].exports = {
+    ...originalStoreExports,
+    createCloudStore: () => setupStore,
+  };
+  delete require.cache[setupScriptPath];
+  process.argv = ['node', 'cloudSetup.js', '--force'];
+  process.env.FB_PAGE_ACCESS_TOKEN = freshToken;
+  try {
+    require('../scripts/cloudSetup');
+    await closed;
+    assert.strictEqual(saved.length, 1);
+    assert.strictEqual(saved[0].pageId, '1324478354085216');
+    assert.strictEqual(saved[0].token, freshToken);
+    console.log('ok  - cloudSetup --force replaces an existing stored token');
+  } finally {
+    require.cache[cloudStorePath].exports = originalStoreExports;
+    require.cache[loadEnvPath].exports = originalLoadEnvExports;
+    delete require.cache[setupScriptPath];
+    process.argv = originalArgv;
+    if (originalToken === undefined) delete process.env.FB_PAGE_ACCESS_TOKEN;
+    else process.env.FB_PAGE_ACCESS_TOKEN = originalToken;
+  }
+
   await store.close();
   await fsp.rm(tempRoot, { recursive: true, force: true });
   console.log('\nAll cloud stack smoke tests passed.');

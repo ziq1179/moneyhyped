@@ -11,13 +11,17 @@
 
 const path = require('path');
 const { spawn } = require('child_process');
+const { loadEnv } = require('../lib/loadEnv');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
+loadEnv(path.join(ROOT_DIR, '.env'));
+
 const { createCloudStore } = require('../lib/cloudStore');
 const { createCloudPublishHistory } = require('../lib/cloudAdapters');
 const { createArtifactStore } = require('../lib/artifactStore');
 const { writeMptConfig } = require('./writeMptConfig');
 const { createUploadWorker, QUEUE_NAME } = require('../workers/uploadWorker');
 
-const ROOT_DIR = path.resolve(__dirname, '..');
 const MPT_DIR = path.join(ROOT_DIR, 'vendor', 'MoneyPrinterTurbo');
 
 function sleep(ms) {
