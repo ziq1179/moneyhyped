@@ -147,7 +147,8 @@ async function run() {
   const { server } = createPublishUiServer({
     publicDir: PUBLIC_DIR,
     pages: {
-      list: () => pagesState,
+      // Cloud registries are async; the HTTP layer must await before serializing.
+      list: async () => pagesState,
       resolve: (id) => {
         const page = pagesState.find((candidate) => candidate.id === String(id));
         if (!page) {
@@ -215,7 +216,7 @@ async function run() {
     let result = await jsonRequest('/api/pages');
     assert.strictEqual(result.status, 200);
     assert.strictEqual(result.body.pages.length, 2);
-    console.log('ok  - http: GET /api/pages');
+    console.log('ok  - http: GET /api/pages (async registry is awaited)');
 
     // videos
     result = await jsonRequest('/api/videos');
