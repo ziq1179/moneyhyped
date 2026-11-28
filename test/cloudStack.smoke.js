@@ -284,6 +284,9 @@ async function run() {
   assert.strictEqual(topicPayload.topic, 'Ocean animals that glow');
   assert.strictEqual(topicPayload.title, 'Living light');
   assert.strictEqual(topicPayload.grounded, undefined);
+  assert.strictEqual(topicPayload.fontName, 'BeVietnamPro-Bold.ttf');
+  assert.strictEqual(topicPayload.fontSize, 72);
+  assert.strictEqual(topicPayload.subtitlePosition, 'two_thirds_bottom');
 
   const quranPayload = await generator.buildPayload({
     mode: 'quran',
@@ -301,6 +304,11 @@ async function run() {
   assert.ok(!String(quranPayload.description).includes('Invented'));
   assert.ok(quranPayload.videoScript.includes(ayah22.urduTranslation));
   assert.ok(quranPayload.videoScript.includes(ayah22.tafseerPoint));
+  assert.ok(quranPayload.hook.includes('آیت 22'), 'grounded first-frame caption');
+  assert.ok(quranPayload.videoScript.startsWith(quranPayload.hook));
+  assert.strictEqual(quranPayload.fontName, 'MicrosoftYaHeiBold.ttc');
+  assert.strictEqual(quranPayload.fontSize, 64);
+  assert.strictEqual(quranPayload.textBackgroundColor, '#123A2A');
   assert.strictEqual(quranPayload.voiceName, 'ur-PK-AsadNeural');
   await assert.rejects(
     () => generator.buildPayload({ mode: 'quran', ayah: 26 }),

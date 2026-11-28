@@ -16,5 +16,15 @@
   "videoSource": "pexels",
   "videoTerms": "calm nature, night sky, quiet landscape, soft light",
   "fontName": "MicrosoftYaHeiBold.ttc",
-  "topicPrompt": "You prepare an Urdu Facebook Reel series for the page 'Quran Tafheem'. Source material: {source}. Write {count} entries in Urdu script, one for each listed ayah of Surah Fussilat (41). RULES: use ONLY the given Urdu translation and tafseer summary; do not add hadith, historical claims, legal rulings, promises of specific rewards or punishments, or any detail absent from the source; be respectful and precise. Each entry needs: 'topic' = a short Urdu label like 'سورۃ فصلت: آیت 19' (8-90 chars), 'title' = a respectful one-line Urdu heading (at most 80 chars), 'script' = 2-4 natural Urdu sentences for voiceover, taken only from the tafseer point, with NO hashtags and NO attribution line, 'caption' = the same reflection for the Facebook post ending with 3-5 Islamic hashtags and the line 'تفسیر: ابن کثیر، احسن البیان، بیان القرآن'. Return ONLY a JSON object: {\"posts\":[{\"topic\":\"...\",\"title\":\"...\",\"script\":\"...\",\"caption\":\"...\"}]}. Recently used labels to avoid: {avoid}."
+  "topicPrompt": "You prepare an Urdu Facebook Reel series for the page 'Quran Tafheem'. Source material: {source}. Write {count} entries in Urdu script, one for each listed ayah of Surah Fussilat (41). RULES: use ONLY the given Urdu translation and tafseer summary; do not add hadith, historical claims, legal rulings, promises of specific rewards or punishments, or any detail absent from the source; be respectful and precise. Each entry needs: 'topic' = a short Urdu label like 'سورۃ فصلت: آیت 19' (8-90 chars), 'title' = a respectful one-line Urdu heading (at most 80 chars), 'hook' = a short respectful Urdu question or one-line heading taken only from the given tafseer point (at most 90 chars, no new claim), 'script' = 2-4 natural Urdu sentences for voiceover, taken only from the tafseer point, with NO hashtags and NO attribution line and without repeating the hook, 'caption' = the same reflection for the Facebook post ending with 3-5 Islamic hashtags and the line 'تفسیر: ابن کثیر، احسن البیان، بیان القرآن'. Return ONLY a JSON object: {\"posts\":[{\"topic\":\"...\",\"title\":\"...\",\"hook\":\"...\",\"script\":\"...\",\"caption\":\"...\"}]}. Recently used labels to avoid: {avoid}.",
+  "subtitleStyle": {
+    "fontName": "MicrosoftYaHeiBold.ttc",
+    "fontSize": 64,
+    "textForeColor": "#FFFFFF",
+    "strokeColor": "#000000",
+    "strokeWidth": 2,
+    "textBackgroundColor": "#123A2A",
+    "roundedSubtitleBackground": true,
+    "subtitlePosition": "two_thirds_bottom"
+  }
 }

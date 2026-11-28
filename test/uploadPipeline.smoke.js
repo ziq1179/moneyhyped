@@ -391,6 +391,14 @@ async function run() {
       voiceName: 'ur-PK-AsadNeural',
       videoLanguage: 'ur',
       subtitleEnabled: true,
+      fontName: 'MicrosoftYaHeiBold.ttc',
+      fontSize: 64,
+      textForeColor: '#FFFFFF',
+      strokeColor: '#000000',
+      strokeWidth: 2,
+      textBackgroundColor: '#123A2A',
+      roundedSubtitleBackground: true,
+      subtitlePosition: 'two_thirds_bottom',
     },
   });
   captureConsole(false);
@@ -398,7 +406,14 @@ async function run() {
   assert.strictEqual(mptStartBody.voice_name, 'ur-PK-AsadNeural');
   assert.strictEqual(mptStartBody.video_language, 'ur');
   assert.strictEqual(mptStartBody.video_terms, 'calm nature, night sky');
-  console.log('ok  - processUploadJob: Urdu Reel script and voice are forwarded to MPT');
+  assert.strictEqual(mptStartBody.font_name, 'MicrosoftYaHeiBold.ttc');
+  assert.strictEqual(mptStartBody.font_size, 64);
+  assert.strictEqual(mptStartBody.text_fore_color, '#FFFFFF');
+  assert.strictEqual(mptStartBody.stroke_width, 2);
+  assert.strictEqual(mptStartBody.text_background_color, '#123A2A');
+  assert.strictEqual(mptStartBody.rounded_subtitle_background, true);
+  assert.strictEqual(mptStartBody.subtitle_position, 'two_thirds_bottom');
+  console.log('ok  - processUploadJob: Urdu Reel script, voice and subtitle style reach MPT');
 
   // 5. invalid payload -> UnrecoverableError (no retry)
   await assert.rejects(

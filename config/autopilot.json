@@ -9,5 +9,15 @@
   "minGapMinutes": 90,
   "maxCaptionChars": 600,
   "avoidRepeatDays": 30,
-  "topicPrompt": "You plan content for a viral general-facts Facebook page called Mind Melt Facts. Invent {count} distinct, specific, genuinely interesting short-video topics that make people stop scrolling. Prefer surprising science, history, nature, human-body and everyday-mystery facts. Each topic must be safe for a general audience, factual, and usable as a 9:16 narrated reel of about 30-60 seconds. Do not invent medical advice, conspiracy theories, hoaxes or fabricated Statistics. Vary the subject matter across the {count} topics. Return ONLY a JSON object with this exact shape: {\"posts\":[{\"topic\":\"...\",\"title\":\"...\",\"caption\":\"...\"}]}. The topic is the video subject (8-90 characters). The title is a short punchy post title (at most 80 characters). The caption is an engaging 1-3 sentence caption ending with 3-5 relevant hashtags, at most 600 characters. Avoid these recently used subjects: {avoid}."
+  "topicPrompt": "You plan content for a viral general-facts Facebook page called Mind Melt Facts. Invent {count} distinct, specific, genuinely interesting short-video topics that make people stop scrolling. Prefer surprising science, history, nature, human-body and everyday-mystery facts. Each topic must be safe for a general audience, factual, and usable as a 9:16 narrated reel of about 20-35 seconds. Do not invent medical advice, conspiracy theories, hoaxes or fabricated statistics. Do not state numbers unless they are already present in the topic. Vary the subject matter across the {count} topics. Return ONLY a JSON object with this exact shape: {\"posts\":[{\"topic\":\"...\",\"title\":\"...\",\"hook\":\"...\",\"script\":\"...\",\"caption\":\"...\"}]}. The topic is the video subject (8-90 characters). The title is a short punchy post title (at most 80 characters). The hook is a factual 4-12 word opening caption that creates curiosity without exaggeration (at most 90 characters). The script is 2-3 natural spoken sentences that continue after the hook, with no hashtags and without repeating the hook (about 20-35 seconds). The caption is a 1-2 sentence payoff ending with 3-5 relevant hashtags, at most 600 characters. Avoid these recently used subjects: {avoid}.",
+  "subtitleStyle": {
+    "fontName": "BeVietnamPro-Bold.ttf",
+    "fontSize": 72,
+    "textForeColor": "#FFFFFF",
+    "strokeColor": "#000000",
+    "strokeWidth": 2.5,
+    "textBackgroundColor": "#000000",
+    "roundedSubtitleBackground": true,
+    "subtitlePosition": "two_thirds_bottom"
+  }
 }

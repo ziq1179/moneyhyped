@@ -24,6 +24,7 @@ const {
 const FAKE_POSTS = [19, 20, 21].map((ayah) => ({
   topic: `سورۃ فصلت: آیت ${ayah}`,
   title: `آیت ${ayah}: ایک نظر`,
+  hook: `آیت ${ayah}: اللہ کا علمِ کامل`,
   script: `سورۃ فصلت کی آیت ${ayah} ہمیں بتاتی ہے کہ اللہ ہر چیز کو جانتا ہے اور ہر عمل کا حساب ہوگا۔`,
   caption: `سورۃ فصلت کی آیت ${ayah} کی مختصر تفسیر۔ اللہ ہر چیز کو جانتا ہے۔ #فصلت #تفسیر #قرآن`,
 }));
@@ -44,6 +45,17 @@ async function run() {
     videoLanguage: 'ur',
     videoSource: 'pexels',
     videoTerms: 'calm nature, night sky',
+    fontName: 'MicrosoftYaHeiBold.ttc',
+    subtitleStyle: {
+      fontName: 'MicrosoftYaHeiBold.ttc',
+      fontSize: 64,
+      textForeColor: '#FFFFFF',
+      strokeColor: '#000000',
+      strokeWidth: 2,
+      textBackgroundColor: '#123A2A',
+      roundedSubtitleBackground: true,
+      subtitlePosition: 'two_thirds_bottom',
+    },
     postsPerDay: 3,
     generateAtLocal: '04:30',
     windowStartLocal: '08:00',
@@ -118,6 +130,10 @@ async function run() {
   assert.ok(seenPrompt.includes('آیت 19') && seenPrompt.includes('آیت 21'), 'source is passed to Groq');
   assert.ok(seenPrompt.includes('Write {count} posts'), '{count} is left for the Groq client');
   assert.ok(preview.entries.every((entry) => entry.postType === 'reel' && entry.script));
+  assert.ok(
+    preview.entries.every((entry) => entry.script.startsWith(entry.hook)),
+    'hook is the first spoken subtitle in the preview'
+  );
   console.log('ok  - quran: dry-run previews 3 grounded Urdu Reels without enqueueing');
 
   // ---------- real (mocked) batch ----------
@@ -136,7 +152,15 @@ async function run() {
     assert.strictEqual(payload.videoLanguage, 'ur');
     assert.strictEqual(payload.videoSource, 'pexels');
     assert.strictEqual(payload.videoTerms, 'calm nature, night sky');
+    assert.ok(payload.hook, 'respectful grounded hook is sent to the renderer');
+    assert.ok(
+      payload.videoScript.startsWith(payload.hook),
+      'hook is the first spoken subtitle'
+    );
     assert.ok(payload.videoScript.includes('اللہ ہر چیز کو جانتا ہے'), 'grounded Urdu script is sent to the renderer');
+    assert.strictEqual(payload.fontName, 'MicrosoftYaHeiBold.ttc');
+    assert.strictEqual(payload.fontSize, 64);
+    assert.strictEqual(payload.textBackgroundColor, '#123A2A');
     assert.ok(payload.description.includes('سورۃ فصلت'));
     assert.ok(payload.scheduledPublishTime > FIXED_NOW.getTime() / 1000 + 600);
   }

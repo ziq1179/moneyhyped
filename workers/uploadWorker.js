@@ -85,6 +85,46 @@ const BACKOFF_DELAY_MS = Math.max(
   Number(process.env.UPLOAD_BACKOFF_MS) || 60000
 );
 
+// Payload (camelCase) -> MoneyPrinterTurbo VideoParams (snake_case).
+const SUBTITLE_STYLE_FIELDS = {
+  fontName: 'font_name',
+  fontSize: 'font_size',
+  textForeColor: 'text_fore_color',
+  strokeColor: 'stroke_color',
+  strokeWidth: 'stroke_width',
+  textBackgroundColor: 'text_background_color',
+  roundedSubtitleBackground: 'rounded_subtitle_background',
+  subtitlePosition: 'subtitle_position',
+};
+const SUBTITLE_POSITIONS = new Set([
+  'top',
+  'center',
+  'bottom',
+  'two_thirds_bottom',
+  'custom',
+]);
+
+function subtitleStyleOverrides(data = {}) {
+  const overrides = {};
+  for (const [payloadKey, apiKey] of Object.entries(SUBTITLE_STYLE_FIELDS)) {
+    const value = data[payloadKey];
+    if (value === undefined || value === null || value === '') continue;
+    if (payloadKey === 'fontSize' || payloadKey === 'strokeWidth') {
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < (payloadKey === 'fontSize' ? 1 : 0)) continue;
+      overrides[apiKey] = payloadKey === 'fontSize' ? Math.round(number) : number;
+    } else if (payloadKey === 'roundedSubtitleBackground') {
+      overrides[apiKey] = Boolean(value);
+    } else if (payloadKey === 'subtitlePosition') {
+      const position = String(value);
+      if (SUBTITLE_POSITIONS.has(position)) overrides[apiKey] = position;
+    } else {
+      overrides[apiKey] = String(value);
+    }
+  }
+  return overrides;
+}
+
 function log(message, extra) {
   const suffix = extra !== undefined ? ` ${extra}` : '';
   console.log(`[uploadWorker] ${new Date().toISOString()} ${message}${suffix}`);
@@ -351,6 +391,7 @@ async function processUploadJob(job, context = {}) {
     if (job.data.videoScriptPrompt) {
       renderOverrides.video_script_prompt = String(job.data.videoScriptPrompt);
     }
+    Object.assign(renderOverrides, subtitleStyleOverrides(job.data));
 
     // ---- Step 1: MoneyPrinterTurbo generation ----
     log(`Video Generation Started (job ${job.id}, topic "${topic}", aspect ${aspect}, attempt ${job.attemptsMade + 1}/${job.opts?.attempts ?? JOB_ATTEMPTS})`);
@@ -394,8 +435,8 @@ async function processUploadJob(job, context = {}) {
         title,
         description,
         scheduledPublishTime,
-        accessToken: context.youtube && context.youtube.accessToken,
-        httpClient: context.youtube && context.youtube.httpClient,
+        accessToken: context.youtube?.accessToken,
+        httpClient: context.youtube?.httpClient,
       });
     } catch (error) {
       throw toUnrecoverableIfPermanent(error);
@@ -487,7 +528,7 @@ async function processUploadJob(job, context = {}) {
 function createUploadWorker(options = {}) {
   const history = options.history || createPublishHistory({});
   const artifacts = options.artifacts || null;
-  const youtube = options.youtube || null;
+  const youtube = options.youtube || {};
   const worker = new Worker(
     QUEUE_NAME,
     (job) => processUploadJob(job, { history, artifacts, youtube }),

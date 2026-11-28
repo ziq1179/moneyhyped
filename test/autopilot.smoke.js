@@ -25,31 +25,38 @@ const {
   loadState,
   timeToMinutes,
 } = require('../lib/autopilotScheduler');
+const { buildHookScript } = require('../lib/reelHook');
 
 const FAKE_POSTS = [
   {
     topic: 'Octopuses have three hearts',
     title: 'Three Hearts, One Weird Animal',
+    hook: 'Can one animal need three hearts?',
+    script: 'Two pump blood to the gills while one serves the body.',
     caption: 'Two pump blood to the gills, one to the body. #Reels #Facts #Nature',
   },
   {
     topic: 'Bananas are berries but strawberries are not',
     title: 'The Berry Plot Twist',
+    hook: 'Your fruit bowl is botanically backwards',
     caption: 'Botany has receipts. #Reels #DidYouKnow #Food',
   },
   {
     topic: 'Your skeleton renews itself over a decade',
     title: 'You Are Not the Same Body',
+    hook: 'Your bones are quietly replaced',
     caption: 'Cells quietly rebuild you over years. #Reels #Body #Science',
   },
   {
     topic: 'Lightning strikes the same place often',
     title: 'Lightning Has Favourites',
+    hook: 'Lightning has favourite targets',
     caption: 'Tall objects get hit again and again. #Reels #Nature #Facts',
   },
   {
     topic: 'Honey never spoils in sealed jars',
     title: 'Edible Honey From 3000 Years Ago',
+    hook: 'This food outlives empires',
     caption: 'Archaeologists found pots in tombs. #Reels #History #Facts',
   },
 ];
@@ -87,13 +94,43 @@ async function run() {
     avoidKeys: ['bananas are berries but strawberries are not'],
   });
   assert.strictEqual(normalized.length, 4, 'recently used topic is dropped');
-  assert.ok(normalized.every((post) => post.topic && post.caption && post.title));
-  assert.ok(normalized.every((post) => post.script === post.caption), 'script falls back to caption');
+  assert.ok(normalized.every((post) => post.topic && post.caption && post.title && post.hook));
+  assert.strictEqual(
+    normalized[1].script,
+    normalized[1].caption,
+    'script falls back to caption when the model omits it'
+  );
+  assert.strictEqual(
+    normalized[0].script,
+    'Two pump blood to the gills while one serves the body.',
+    'explicit script stays intact'
+  );
   const withScript = normalizePosts(
-    { posts: [{ topic: 'Narration script check', title: 'T', caption: 'C', script: 'S' }] },
+    {
+      posts: [
+        {
+          topic: 'Narration script check',
+          title: 'T',
+          hook: 'Opening line',
+          caption: 'C',
+          script: 'S',
+        },
+      ],
+    },
     { count: 1, maxCaptionChars: 600, avoidKeys: [] }
   );
+  assert.strictEqual(withScript[0].hook, 'Opening line', 'hook is preserved');
   assert.strictEqual(withScript[0].script, 'S', 'explicit narration script is preserved');
+  assert.strictEqual(
+    buildHookScript('Opening line', 'Opening line. Details follow.'),
+    'Opening line. Details follow.',
+    'hook is not repeated when the script already starts with it'
+  );
+  assert.strictEqual(
+    buildHookScript('Opening line', 'Details follow.'),
+    'Opening line. Details follow.',
+    'hook becomes the first spoken line'
+  );
   console.log('ok  - groq: fenced JSON parsed, invalid text rejected, repeats dropped');
 
   const requests = [];
@@ -213,6 +250,15 @@ async function run() {
     assert.strictEqual(payload.pageAccessToken, 'EAA-test-token');
     assert.strictEqual(payload.postType, 'reel');
     assert.ok(payload.topic && payload.title && payload.description);
+    assert.ok(payload.hook, 'hook is sent to the renderer');
+    assert.ok(
+      payload.videoScript.startsWith(payload.hook),
+      'hook is the first spoken subtitle'
+    );
+    assert.strictEqual(payload.fontName, 'BeVietnamPro-Bold.ttf');
+    assert.strictEqual(payload.fontSize, 72);
+    assert.strictEqual(payload.subtitlePosition, 'two_thirds_bottom');
+    assert.strictEqual(payload.roundedSubtitleBackground, true);
     assert.ok(payload.scheduledPublishTime > fixedNow.getTime() / 1000 + 600);
   }
   assert.deepStrictEqual(
@@ -234,6 +280,7 @@ async function run() {
   const preview = await scheduler.runOnce({ dryRun: true, force: true });
   assert.strictEqual(preview.dryRun, true);
   assert.strictEqual(preview.entries.length, 5);
+  assert.ok(preview.entries.every((entry) => entry.hook && entry.script));
   assert.strictEqual(enqueued.length, 5, 'dry run must not enqueue');
   assert.strictEqual(loadState(statePath).entries.length, 5);
 
