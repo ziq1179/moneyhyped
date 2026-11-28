@@ -20,6 +20,7 @@
     "quran:autopilot": "node scripts/quranAutopilot.js",
     "quran:autopilot:once": "node scripts/quranAutopilot.js --once",
     "quran:autopilot:dry": "node scripts/quranAutopilot.js --once --dry-run",
+    "quran:render": "node scripts/renderQuranAyah.js",
     "fb:token": "node scripts/getPageToken.js",
     "start:api": "vercel dev"
   },

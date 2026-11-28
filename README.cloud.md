@@ -18,6 +18,9 @@ Vercel Daemons.
   `ur-PK-AsadNeural`; each video script comes only from the curated tafseer
   source, never from invented details.
 
+  To render one Reel manually without publishing, run
+  `npm.cmd run quran:render -- --ayah 22` (default is the next ayah in state).
+
 Routing and daemon definitions live in `vercel.json`. Daemons run in
 production only; the container region is `iad1` and `TZ=Asia/Karachi`.
 
