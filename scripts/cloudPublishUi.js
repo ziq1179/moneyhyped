@@ -39,8 +39,8 @@ const {
 } = require('../workers/uploadWorker');
 
 const HOST = process.env.PUBLISH_UI_HOST || '0.0.0.0';
-// Vercel Services inject PORT=80; honor it before the local default.
-const PORT = Math.max(1, Number(process.env.PORT || process.env.PUBLISH_UI_PORT) || 3000);
+// Vercel Services inject PORT=80; locally fall back to the usual UI port 3002.
+const PORT = Math.max(1, Number(process.env.PORT || process.env.PUBLISH_UI_PORT) || 3002);
 const GRAPH_BASE = String(process.env.FB_GRAPH_URL || 'https://graph.facebook.com').replace(/\/+$/, '');
 const GRAPH_VERSION = `v${String(process.env.FB_GRAPH_VERSION || 'v23.0').replace(/^v/i, '')}`;
 
