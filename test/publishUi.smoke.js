@@ -244,9 +244,13 @@ async function run() {
     assert.ok(!appSource.includes('Video · 16:9'));
     const cssSource = fs.readFileSync(path.join(PUBLIC_DIR, 'styles.css'), 'utf8');
     assert.ok(cssSource.includes('aspect-ratio: 9 / 16'));
+    assert.ok(
+      cssSource.includes('width: min(100%, 220px)'),
+      'the portrait preview must stay compact in a wide card'
+    );
     response = await fetch(`${BASE}/nope.js`);
     assert.strictEqual(response.status, 404);
-    console.log('ok  - http: serves the app, 404 for unknown files, composer is 9:16');
+    console.log('ok  - http: serves the app, 404 for unknown files, compact 9:16 preview');
 
     // pages
     let result = await jsonRequest('/api/pages');

@@ -302,10 +302,13 @@ code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-siz
   overflow: hidden;
   background: #05070c;
   border: 1px solid var(--line);
+  /* Keep the 9:16 portrait shape, but don't let a wide card turn the player
+     into a full-page-tall video. */
+  width: min(100%, 220px);
   aspect-ratio: 9 / 16;
   display: grid;
   place-items: center;
-  margin-bottom: 14px;
+  margin: 0 auto 14px;
 }
 
 .preview video { width: 100%; height: 100%; object-fit: contain; display: none; }
