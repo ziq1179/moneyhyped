@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "pageId": "1360698820465218",
+  "postType": "text",
+  "postsPerDay": 3,
+  "generateAtLocal": "04:30",
+  "windowStartLocal": "08:00",
+  "windowEndLocal": "20:00",
+  "minGapMinutes": 180,
+  "startAyah": 19,
+  "endAyah": 25,
+  "sourceFile": "config/quran-fussilat-19-25.json",
+  "maxCaptionChars": 2000,
+  "topicPrompt": "You write for the Urdu Facebook page 'Quran Tafheem'. Source material: {source}. Write {count} separate Urdu Facebook posts in Urdu script, one for each listed ayah of Surah Fussilat (41). RULES: use ONLY the given Urdu translation and tafseer summary; do not add hadith, historical claims, legal rulings or details not present in the source; be respectful and precise; do not promise specific rewards or punishments beyond the source. Each post needs: 'topic' = a short Urdu label like 'سورۃ فصلت: آیت 19' (8-90 chars), 'title' = a respectful one-line Urdu heading (at most 80 chars), 'caption' = 2-4 natural Urdu sentences drawn from the tafseer point plus a short practical reflection, ending with 3-5 Islamic hashtags and the line 'تفسیر: ابن کثیر، احسن البیان، بیان القرآن'. Return ONLY a JSON object: {\"posts\":[{\"topic\":\"...\",\"title\":\"...\",\"caption\":\"...\"}]}. Recently used labels to avoid: {avoid}."
+}

@@ -1,0 +1,253 @@
+'use strict';
+
+/**
+ * Smoke tests for the daily autopilot (no Groq, Redis or Facebook):
+ *   - Groq response parsing, dedupe and retry
+ *   - five random slots inside the posting window with a minimum gap
+ *   - one batch per day, force, dry-run, config toggle, state persistence
+ *
+ * Run: node test/autopilot.smoke.js
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+
+const {
+  extractJsonObject,
+  normalizePosts,
+  createTopicGenerator,
+} = require('../lib/groqTopics');
+const {
+  createAutopilotScheduler,
+  loadState,
+  timeToMinutes,
+} = require('../lib/autopilotScheduler');
+
+const FAKE_POSTS = [
+  {
+    topic: 'Octopuses have three hearts',
+    title: 'Three Hearts, One Weird Animal',
+    caption: 'Two pump blood to the gills, one to the body. #Reels #Facts #Nature',
+  },
+  {
+    topic: 'Bananas are berries but strawberries are not',
+    title: 'The Berry Plot Twist',
+    caption: 'Botany has receipts. #Reels #DidYouKnow #Food',
+  },
+  {
+    topic: 'Your skeleton renews itself over a decade',
+    title: 'You Are Not the Same Body',
+    caption: 'Cells quietly rebuild you over years. #Reels #Body #Science',
+  },
+  {
+    topic: 'Lightning strikes the same place often',
+    title: 'Lightning Has Favourites',
+    caption: 'Tall objects get hit again and again. #Reels #Nature #Facts',
+  },
+  {
+    topic: 'Honey never spoils in sealed jars',
+    title: 'Edible Honey From 3000 Years Ago',
+    caption: 'Archaeologists found pots in tombs. #Reels #History #Facts',
+  },
+];
+
+async function run() {
+  const tempRoot = path.join(os.tmpdir(), `lvb-auto-${crypto.randomBytes(6).toString('hex')}`);
+  fs.mkdirSync(tempRoot, { recursive: true });
+  const configPath = path.join(tempRoot, 'autopilot.json');
+  const statePath = path.join(tempRoot, 'state.json');
+  const config = {
+    enabled: true,
+    pageId: '1324478354085216',
+    postType: 'reel',
+    postsPerDay: 5,
+    generateAtLocal: '04:00',
+    windowStartLocal: '09:00',
+    windowEndLocal: '21:00',
+    minGapMinutes: 90,
+    maxCaptionChars: 600,
+    avoidRepeatDays: 30,
+    topicPrompt: 'Give me {count} topics. Avoid {avoid}.',
+  };
+  fs.writeFileSync(configPath, JSON.stringify(config));
+
+  // ---------- Groq response handling ----------
+  const parsed = extractJsonObject(
+    'Sure!\n```json\n{"posts": ' + JSON.stringify(FAKE_POSTS) + '}\n```\nHope that helps.'
+  );
+  assert.strictEqual(parsed.posts.length, 5);
+  assert.throws(() => extractJsonObject('no json here'), /did not return a JSON object/);
+
+  const normalized = normalizePosts(parsed, {
+    count: 5,
+    maxCaptionChars: 600,
+    avoidKeys: ['bananas are berries but strawberries are not'],
+  });
+  assert.strictEqual(normalized.length, 4, 'recently used topic is dropped');
+  assert.ok(normalized.every((post) => post.topic && post.caption && post.title));
+  console.log('ok  - groq: fenced JSON parsed, invalid text rejected, repeats dropped');
+
+  const requests = [];
+  let calls = 0;
+  const generator = createTopicGenerator({
+    apiKey: 'gsk-test',
+    baseUrl: 'https://groq.example/v1',
+    model: 'openai/gpt-oss-120b',
+    maxAttempts: 3,
+    retryDelayMs: 0,
+    http: {
+      post: async (url, body) => {
+        requests.push({ url, body });
+        calls += 1;
+        // First response has a duplicate so the generator has to retry.
+        const posts =
+          calls === 1
+            ? [
+                FAKE_POSTS[0],
+                { ...FAKE_POSTS[0], topic: 'Octopuses have three hearts!!' },
+                ...FAKE_POSTS.slice(1, 4),
+              ]
+            : [
+                ...FAKE_POSTS,
+                {
+                  topic: 'The Eiffel Tower grows in summer heat',
+                  title: 'A Tower That Grows',
+                  caption: 'Metal expands in the sun. #Reels #Facts #Science',
+                },
+              ];
+        return { data: { choices: [{ message: { content: JSON.stringify({ posts }) } }] } };
+      },
+    },
+  });
+  const generated = await generator.generate({
+    count: 5,
+    prompt: config.topicPrompt,
+    avoid: ['honey never spoils in sealed jars'],
+  });
+  assert.strictEqual(generated.length, 5);
+  assert.strictEqual(calls, 2, 'a short batch triggers one retry');
+  assert.strictEqual(requests[0].url, 'https://groq.example/v1/chat/completions');
+  assert.strictEqual(requests[0].body.model, 'openai/gpt-oss-120b');
+  assert.ok(requests[1].body.messages[0].content.includes('honey never spoils'));
+  assert.ok(requests[0].body.messages[0].content.includes('Give me 5 topics'));
+  console.log('ok  - groq: chat request, prompt substitution, retry until count met');
+
+  // ---------- slot spread ----------
+  const fixedNow = new Date(2026, 10, 28, 4, 30, 0);
+  const slots = createAutopilotScheduler({
+    configPath,
+    statePath,
+    config,
+    clock: () => fixedNow,
+    random: () => 0.5,
+    generator,
+    enqueue: async () => ({ id: 'x' }),
+    pages: { resolve: () => ({ id: config.pageId, name: 'Mind Melt Facts', token: 'EAA-test' }) },
+  }).buildSlots({
+    date: fixedNow,
+    count: 5,
+    startLocal: '09:00',
+    endLocal: '21:00',
+    minGapMinutes: 90,
+    random: () => 0.5,
+    now: fixedNow,
+  });
+  assert.strictEqual(slots.length, 5);
+  for (let index = 1; index < slots.length; index += 1) {
+    assert.ok(slots[index].unixSeconds > slots[index - 1].unixSeconds, 'slots increase');
+    assert.ok(
+      slots[index].unixSeconds - slots[index - 1].unixSeconds >= 90 * 60,
+      'at least 90 minutes apart'
+    );
+  }
+  assert.ok(slots[0].localTime >= '09:00' && slots[4].localTime <= '21:00');
+  assert.strictEqual(timeToMinutes('21:00') - timeToMinutes('09:00'), 720);
+  console.log('ok  - slots: five increasing times inside 09:00-21:00 with 90m gaps');
+
+  // ---------- daily batch ----------
+  const enqueued = [];
+  let jobCounter = 10;
+  const scheduler = createAutopilotScheduler({
+    configPath,
+    statePath,
+    config,
+    clock: () => fixedNow,
+    random: () => 0.5,
+    generator: {
+      generate: async ({ count, avoid }) => {
+        assert.strictEqual(count, 5);
+        assert.ok(Array.isArray(avoid));
+        return FAKE_POSTS;
+      },
+    },
+    enqueue: async (payload) => {
+      enqueued.push(payload);
+      jobCounter += 1;
+      return { id: String(jobCounter) };
+    },
+    pages: {
+      resolve: (id) => {
+        assert.strictEqual(id, config.pageId);
+        return { id, name: 'Mind Melt Facts', token: 'EAA-test-token' };
+      },
+    },
+    logger: { log() {} },
+  });
+
+  const first = await scheduler.runOnce();
+  assert.strictEqual(first.ran, true);
+  assert.strictEqual(enqueued.length, 5);
+  assert.strictEqual(first.entries.length, 5);
+  for (const payload of enqueued) {
+    assert.strictEqual(payload.pageId, config.pageId);
+    assert.strictEqual(payload.pageName, 'Mind Melt Facts');
+    assert.strictEqual(payload.pageAccessToken, 'EAA-test-token');
+    assert.strictEqual(payload.postType, 'reel');
+    assert.ok(payload.topic && payload.title && payload.description);
+    assert.ok(payload.scheduledPublishTime > fixedNow.getTime() / 1000 + 600);
+  }
+  assert.deepStrictEqual(
+    enqueued.map((payload) => payload.scheduledPublishTime),
+    first.entries.map((entry) => entry.scheduledPublishTime)
+  );
+
+  const state = loadState(statePath);
+  assert.strictEqual(state.lastDate, '2026-11-28');
+  assert.strictEqual(state.entries.length, 5);
+  assert.strictEqual(state.topics.length, 5);
+  assert.strictEqual(scheduler.status().doneToday, true);
+  assert.strictEqual(scheduler.status().entries.length, 5);
+
+  const second = await scheduler.runOnce();
+  assert.strictEqual(second.skipped, 'already-ran');
+  assert.strictEqual(enqueued.length, 5, 'a second run must not duplicate jobs');
+
+  const preview = await scheduler.runOnce({ dryRun: true, force: true });
+  assert.strictEqual(preview.dryRun, true);
+  assert.strictEqual(preview.entries.length, 5);
+  assert.strictEqual(enqueued.length, 5, 'dry run must not enqueue');
+  assert.strictEqual(loadState(statePath).entries.length, 5);
+
+  const forced = await scheduler.runOnce({ force: true });
+  assert.strictEqual(forced.ran, true);
+  assert.strictEqual(enqueued.length, 10);
+  console.log('ok  - scheduler: five scheduled jobs, one batch/day, dry-run and force');
+
+  assert.strictEqual(scheduler.setEnabled(false), false);
+  assert.strictEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')).enabled, false);
+  const disabled = await scheduler.runOnce({ force: true });
+  assert.strictEqual(disabled.skipped, 'disabled');
+  scheduler.setEnabled(true);
+  console.log('ok  - scheduler: enable/disable is persisted in config/autopilot.json');
+
+  fs.rmSync(tempRoot, { recursive: true, force: true });
+  console.log('\nAll autopilot smoke tests passed.');
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

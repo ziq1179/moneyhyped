@@ -1,0 +1,33 @@
+{
+  "name": "video-automation-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Node.js video automation engine with MoneyPrinterTurbo integration",
+  "main": "lib/moneyPrinterClient.js",
+  "scripts": {
+    "test": "node test/moneyPrinterClient.smoke.js && node test/uploadPipeline.smoke.js && node test/getPageToken.smoke.js && node test/publishUi.smoke.js && node test/autopilot.smoke.js && node test/quranAutopilot.smoke.js && node test/cloudStack.smoke.js",
+    "start:worker": "node scripts/worker.js",
+    "cloud:setup": "node scripts/cloudSetup.js",
+    "cloud:web": "node scripts/cloudPublishUi.js",
+    "cloud:worker": "node scripts/cloudWorker.js",
+    "cloud:autopilot": "node scripts/cloudAutopilot.js",
+    "cloud:quran": "node scripts/cloudQuranAutopilot.js",
+    "publish:existing": "node scripts/publishExisting.js",
+    "publish:ui": "node scripts/publishUi.js",
+    "autopilot": "node scripts/autopilot.js",
+    "autopilot:once": "node scripts/autopilot.js --once",
+    "autopilot:dry": "node scripts/autopilot.js --once --dry-run",
+    "quran:autopilot": "node scripts/quranAutopilot.js",
+    "quran:autopilot:once": "node scripts/quranAutopilot.js --once",
+    "quran:autopilot:dry": "node scripts/quranAutopilot.js --once --dry-run",
+    "fb:token": "node scripts/getPageToken.js",
+    "start:api": "vercel dev"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0",
+    "axios": "^1.7.0",
+    "bullmq": "^6.7.4",
+    "ioredis": "^6.0.0",
+    "pg": "^8.23.1"
+  }
+}

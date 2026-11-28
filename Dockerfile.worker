@@ -1,0 +1,41 @@
+# Vercel Daemon: MPT renderer + BullMQ worker (both in one container so the
+# rendered MP4 is visible to the uploader before it is copied to Vercel Blob).
+FROM node:22-bookworm-slim AS node
+
+FROM python:3.11-slim-trixie
+
+ENV NODE_ENV=production \
+    TZ=Asia/Karachi \
+    PYTHONPATH=/app/vendor/MoneyPrinterTurbo \
+    MPT_START_API=true \
+    MPT_API_URL=http://127.0.0.1:8080 \
+    MPT_TASKS_DIR=/app/vendor/MoneyPrinterTurbo/storage/tasks
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates ffmpeg git \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY api ./api
+COPY config ./config
+COPY lib ./lib
+COPY scripts ./scripts
+COPY workers ./workers
+COPY vendor/MoneyPrinterTurbo ./vendor/MoneyPrinterTurbo
+
+RUN python -m pip install --no-cache-dir \
+      -r vendor/MoneyPrinterTurbo/requirements.txt \
+      -r vendor/MoneyPrinterTurbo/requirements-security.txt \
+      'setuptools>=82.0.1' 'wheel>=0.46.2'
+
+RUN mkdir -p /app/vendor/MoneyPrinterTurbo/storage/tasks
+
+CMD ["node", "scripts/cloudWorker.js"]

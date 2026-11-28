@@ -1,0 +1,40 @@
+# ── secrets ──────────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.local.env
+vendor/MoneyPrinterTurbo/config.toml
+vendor/MoneyPrinterTurbo/app/storage/auth/
+vercel.env
+*.pem
+
+# ── dependencies / build output ─────────────────────────────────────────────
+node_modules/
+.vercel/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ── local runtime state ─────────────────────────────────────────────────────
+data/
+logs/
+*.log
+
+# ── MPT local artifacts (never commit videos, caches or bundled binaries) ───
+vendor/MoneyPrinterTurbo/storage/
+vendor/MoneyPrinterTurbo/cache_videos/
+vendor/MoneyPrinterTurbo/ffmpeg/bin/
+vendor/ffmpeg/
+vendor/redis/
+vendor/MoneyPrinterTurbo/.streamlit/
+
+# ── editor / OS noise ───────────────────────────────────────────────────────
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ── unrelated nested project ────────────────────────────────────────────────
+open-higgsfield/

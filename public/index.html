@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Local Video Bot — Publishing Workflow</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237c5cff'/%3E%3Cpath d='M12 10.5v11l9-5.5z' fill='white'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+      </span>
+      <div class="brand-text">
+        <h1>Local Video Bot</h1>
+        <p>Publishing workflow</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="chip" id="queue-chip" title="BullMQ queue state">queue · …</span>
+      <button class="btn ghost" id="refresh-btn" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div class="column">
+      <section class="card" id="pages-card">
+        <div class="card-head">
+          <span class="step">1</span>
+          <div>
+            <h2>Facebook Page</h2>
+            <p class="muted">Where the post will be published.</p>
+          </div>
+        </div>
+        <div class="pages" id="pages-list" aria-live="polite"></div>
+      </section>
+
+      <section class="card" id="videos-card">
+        <div class="card-head">
+          <span class="step">2</span>
+          <div>
+            <h2>Video library</h2>
+            <p class="muted">Already-rendered MP4s — no re-render.</p>
+          </div>
+          <span class="count" id="video-count"></span>
+        </div>
+        <div class="videos" id="videos-list" aria-live="polite"></div>
+      </section>
+
+      <section class="card" id="autopilot-card">
+        <div class="card-head">
+          <span class="step">⚡</span>
+          <div>
+            <h2>Autopilot</h2>
+            <p class="muted">5 Groq-written Reels per day, auto-scheduled.</p>
+          </div>
+        </div>
+        <div id="autopilot-body" class="auto-body" aria-live="polite"></div>
+        <button class="btn ghost small" id="autopilot-toggle" type="button">Pause</button>
+      </section>
+
+      <section class="card" id="quran-autopilot-card">
+        <div class="card-head">
+          <span class="step">📖</span>
+          <div>
+            <h2>Quran Tafheem</h2>
+            <p class="muted">3 Urdu text posts/day — Fussilat 41:19–25.</p>
+          </div>
+        </div>
+        <div id="quran-autopilot-body" class="auto-body" aria-live="polite"></div>
+        <button class="btn ghost small" id="quran-autopilot-toggle" type="button">Pause</button>
+      </section>
+    </div>
+
+    <div class="column wide">
+      <section class="card" id="composer-card">
+        <div class="card-head">
+          <span class="step">3</span>
+          <div>
+            <h2>Post composer</h2>
+            <p class="muted">Caption, hashtags and destination.</p>
+          </div>
+        </div>
+
+        <div class="preview" id="preview-wrap">
+          <video id="preview" controls playsinline preload="metadata"></video>
+          <div class="preview-empty" id="preview-empty">
+            <span>Select a 9:16 video from the library</span>
+          </div>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Title</span>
+          <input id="title-input" type="text" maxlength="255" placeholder="e.g. My Body, My Money" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">
+            Caption
+            <span class="counter" id="caption-count">0 / 10000</span>
+          </span>
+          <textarea id="caption-input" rows="6" maxlength="10000" placeholder="Write the caption, then add hashtags…"></textarea>
+        </label>
+
+        <div class="hashtags" id="hashtags" aria-label="Hashtag shortcuts">
+          <span class="hashtags-label">Hashtags</span>
+          <button class="tag" type="button" data-tag="#Reels">#Reels</button>
+          <button class="tag" type="button" data-tag="#Shorts">#Shorts</button>
+          <button class="tag" type="button" data-tag="#Facts">#Facts</button>
+          <button class="tag" type="button" data-tag="#DidYouKnow">#DidYouKnow</button>
+          <button class="tag" type="button" data-tag="#Viral">#Viral</button>
+          <button class="tag" type="button" data-tag="#MindMeltFacts">#MindMeltFacts</button>
+        </div>
+
+        <div class="row">
+          <div class="field grow">
+            <span class="field-label">Format</span>
+            <div class="segmented" id="post-type" role="group" aria-label="Post format">
+              <button type="button" data-type="reel" class="active">Reel · 9:16</button>
+              <button type="button" data-type="video">Video · 9:16</button>
+            </div>
+          </div>
+          <div class="field grow">
+            <span class="field-label">When</span>
+            <div class="segmented" id="when-toggle" role="group" aria-label="Publish timing">
+              <button type="button" data-when="now" class="active">Now</button>
+              <button type="button" data-when="schedule">Schedule</button>
+            </div>
+          </div>
+        </div>
+
+        <label class="field schedule-field hidden" id="schedule-field">
+          <span class="field-label">Publish at <span class="hint">(10 min – 29 days ahead)</span></span>
+          <input id="schedule-input" type="datetime-local" />
+        </label>
+
+        <p class="warn hidden" id="aspect-warn"></p>
+      </section>
+    </div>
+
+    <div class="column">
+      <section class="card sticky" id="publish-card">
+        <div class="card-head">
+          <span class="step">4</span>
+          <div>
+            <h2>Publish</h2>
+            <p class="muted">Reel, video or scheduled post.</p>
+          </div>
+        </div>
+
+        <dl class="summary" id="summary">
+          <div><dt>Page</dt><dd id="sum-page">—</dd></div>
+          <div><dt>Video</dt><dd id="sum-video">—</dd></div>
+          <div><dt>Format</dt><dd id="sum-format">—</dd></div>
+          <div><dt>Timing</dt><dd id="sum-when">—</dd></div>
+        </dl>
+
+        <button class="btn primary" id="publish-btn" type="button" disabled>
+          <span class="btn-label">Publish</span>
+          <span class="spinner hidden" aria-hidden="true"></span>
+        </button>
+
+        <div class="status hidden" id="status" aria-live="polite">
+          <ol class="steps" id="steps">
+            <li data-step="queued">Queued</li>
+            <li data-step="upload">Uploading to Facebook</li>
+            <li data-step="done">Published</li>
+          </ol>
+          <p class="status-line" id="status-line"></p>
+          <a class="post-link hidden" id="post-link" target="_blank" rel="noopener">Open the post ↗</a>
+        </div>
+
+        <p class="error hidden" id="error-box"></p>
+      </section>
+    </div>
+  </main>
+
+  <section class="card history-card">
+    <div class="card-head">
+      <span class="step">5</span>
+      <div>
+        <h2>Publishing history</h2>
+        <p class="muted">Successes, failures, Facebook IDs and timestamps.</p>
+      </div>
+      <button class="btn ghost small" id="history-refresh" type="button">Refresh</button>
+    </div>
+    <div class="table-wrap">
+      <table class="history">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Page</th>
+            <th>Format</th>
+            <th>Post</th>
+            <th>Status</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="history-body"></tbody>
+      </table>
+      <p class="empty hidden" id="history-empty">Nothing published yet — the first post will appear here.</p>
+    </div>
+  </section>
+
+  <dialog id="token-dialog" class="token-dialog">
+    <form method="dialog" id="token-form">
+      <h3>Connect <span id="token-page-name">page</span></h3>
+      <p class="muted">
+        Paste a <strong>page</strong> access token with <code>pages_manage_posts</code>.
+        It is verified with Facebook, then saved to <code>.env</code>.
+      </p>
+      <textarea id="token-input" rows="4" placeholder="EAA…"></textarea>
+      <p class="error hidden" id="token-error"></p>
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel" type="button" id="token-cancel">Cancel</button>
+        <button class="btn primary" value="save" type="submit" id="token-save">Verify &amp; save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast hidden" id="toast" role="status"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
