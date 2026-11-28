@@ -42,3 +42,4 @@ open-higgsfield/
 # ── Vercel CLI local state ───────────────────────────────────────────────────
 .vercel/
 .env.local
+.env*

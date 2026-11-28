@@ -1,88 +1,90 @@
 # Cloud deployment (GitHub + Vercel)
 
-This app runs locally with JSON/JSONL files when `DATABASE_URL` is unset. The
-cloud build keeps the same HTTP surface and worker, but replaces local state
-with Postgres, MP4 storage with Vercel Blob, and long-running processes with
-Vercel Daemons.
+There are two possible modes. **The active one is the free path.**
 
-## What is deployed
+## Free path (active)
 
-- **Service `web`** — `Dockerfile.web`, composer UI + JSON API on port 3000.
-- **Daemon `video-worker`** — `Dockerfile.worker`, MoneyPrinterTurbo API +
-  BullMQ consumer in one container. Finished MP4s go to Vercel Blob and their
-  metadata is indexed in Postgres.
-- **Daemon `video-autopilot`** — `Dockerfile.node`, five 9:16 Reels/day for
-  Mind Melt Facts, rendered early and scheduled between 09:00–21:00 PKT.
-- **Daemon `quran-autopilot`** — `Dockerfile.node`, three grounded 9:16 Urdu
-  Reels/day for Quran Tafheem, rotating Surah Fussilat 41:19–25. Narration uses
-  `ur-PK-AsadNeural`; each video script comes only from the curated tafseer
-  source, never from invented details.
+Rendering stays on this Windows machine. The cloud only holds persistent state
+and serves the UI/API:
 
-  To render one Reel manually without publishing, run
-  `npm.cmd run quran:render -- --ayah 22` (default is the next ayah in state).
+- **Vercel Service `web`** — `Dockerfile.web`, composer UI + JSON API on port
+  3000. `vercel.json` contains **no daemons**, so there is no always-on compute
+  charge.
+- **Neon free Postgres** — page tokens, publish history, autopilot state, and
+  video metadata.
+- **Vercel Blob** — finished 9:16 MP4s, 1 GB/month included on Hobby.
+- **Local machine** — MoneyPrinterTurbo API (`:8080`), the BullMQ worker, and
+  both local autopilots keep generating Reels exactly as before.
 
-Routing and daemon definitions live in `vercel.json`. Daemons run in
-production only; the container region is `iad1` and `TZ=Asia/Karachi`.
+Because rendering is local, Vercel does **not** need Redis. The deployed
+`/api/queue` reports `unavailable: true`; use the local UI at `:3002` for live
+queue counts and manual publishing.
 
-> A plain Vercel Function cannot run the renderer or BullMQ worker: renders take
-> minutes and BullMQ needs a persistent native Redis connection.
+> The paid full-cloud option (8 GiB renderer daemon running 24/7) was removed
+> from `vercel.json`. Re-adding it plus Vercel Pro would cost roughly
+> $135–$160/month. It is not part of the current setup.
 
-## Prerequisites
+## What was provisioned
 
-1. **Rotate secrets first.** The Groq key and Facebook page tokens previously
-   pasted in chat are exposed. Generate a new Groq key and new Page access
-   tokens; do not paste them into chat or commit them.
-2. **Vercel project** — import `https://github.com/ziq1179/moneyhyped.git`.
-   Services and Daemons are currently Beta and must be enabled on the project.
-3. **Vercel Marketplace storage** — provision the three stores below.
+| Resource | Plan | Purpose |
+| --- | --- | --- |
+| Neon `moneyhyped-db` | `free_v3` | Postgres metadata/tokens |
+| Vercel Blob `moneyhyped-videos` | Hobby included | Rendered MP4s |
+| Vercel project `moneyhyped` | Hobby | UI/API + GitHub deploy |
+| Redis | local only | BullMQ queue on this machine |
 
-## Simple flow
+No paid resources are enabled.
 
-1. In Vercel, create and connect **Postgres**, **native Redis (TCP/TLS, 6.2+)**,
-   and **Blob** to the `moneyhyped` project.
-2. Locally, pull the injected values and push all configuration to Vercel:
+## One-time setup commands
 
-   ```powershell
-   vercel.cmd env pull --project moneyhyped .env.local
-   npm.cmd run cloud:env:sync
-   ```
+These were used to provision the current setup and are kept here for reference:
 
-3. Bootstrap Postgres and import the rotated page tokens:
+```powershell
+vercel.cmd integration accept-terms neon --yes
+vercel.cmd integration add neon --name moneyhyped-db --billing-plan free_v3 --meta region=iad1 --meta auth=false -e production -e preview -e development --no-env-pull
 
-   ```powershell
-   npm.cmd run cloud:setup -- --force
-   ```
+vercel.cmd storage create moneyhyped-videos --type blob --access public --region iad1
+vercel.cmd storage connect moneyhyped-videos --auth token --add-rw-token -y
 
-4. Deploy:
+vercel.cmd env pull --project moneyhyped .env.local
+npm.cmd run cloud:local-env
+npm.cmd run cloud:env:sync
+npm.cmd run cloud:setup -- --force
+vercel.cmd --prod
+```
 
-   ```powershell
-   vercel.cmd --prod
-   ```
+`cloud:local-env` copies `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`,
+`GROQ_API_KEY`, and `PEXELS_API_KEY` into local `.env` without printing them.
+`cloud:env:sync` pushes the same app configuration to Vercel as secrets, but
+skips local-only keys such as `REDIS_URL` and the local MPT port.
 
-`cloud:env:sync` reads `.env` and `.env.local` but never prints values.
+## Local services after the free-path switch
 
-### Vercel Marketplace setup
+Restart the local worker with the cloud-storage bridge so renders are indexed in
+Neon and uploaded to Blob:
 
-1. Open the project → **Integrations → Marketplace → Storage**.
-2. **Postgres**: install Neon (or Supabase), create a database, and connect it
-   to the project. If the provider injects a differently named variable, copy
-   its value into `DATABASE_URL`. Append `?sslmode=require` if the provider
-   requires TLS.
-3. **Redis**: install **Redis** (official Redis Cloud) or Upstash Redis. Create
-   a native TCP/TLS database (Redis 6.2+, Essentials/Fixed plan) and connect it.
-   Copy the TCP URL into `REDIS_URL` (`rediss://...`). Do **not** use a
-   REST-only URL: BullMQ needs persistent connections and blocking commands.
-4. **Blob**: **Storage → Blob → Create Store**, then connect it to the project.
-   This injects `BLOB_READ_WRITE_TOKEN`.
-5. Add the app-specific variables below, then redeploy so every Service and
-   Daemon receives them.
+```powershell
+$env:MPT_START_API = 'false'
+$env:MPT_API_URL = 'http://127.0.0.1:8080'
+node scripts/cloudWorker.js
+```
 
-### Refresh the Facebook tokens
+`scripts/cloudWorker.js` deliberately reuses the already-running MPT API at
+`:8080`. Keep `scripts/autopilot.js` and `scripts/quranAutopilot.js` running as
+before; they still enqueue to local Redis.
 
-The current page tokens were minted through the app's long-lived exchange and
-report `expires_at: 0` (non-expiring). Keep `FB_APP_ID`, `FB_APP_SECRET`, and a
-fresh `FB_USER_ACCESS_TOKEN` in local `.env` so they can be regenerated if a
-page role or app permission changes:
+The local UI can also use cloud storage:
+
+```powershell
+node scripts/cloudPublishUi.js   # PORT from .env (default 3002 locally)
+```
+
+## Refresh the Facebook tokens
+
+The page tokens were minted through the long-lived exchange and report
+`expires_at: 0`. Keep `FB_APP_ID`, `FB_APP_SECRET`, and a fresh
+`FB_USER_ACCESS_TOKEN` in local `.env` so they can be regenerated if a page role
+or app permission changes:
 
 ```powershell
 npm.cmd run fb:token -- --page 1324478354085216
@@ -90,62 +92,47 @@ npm.cmd run fb:token -- --page 1360698820465218 --env-key FB_PAGE_TOKEN_13606988
 npm.cmd run fb:token -- --page 882471261626431 --env-key FB_PAGE_TOKEN_882471261626431
 ```
 
-Run `npm.cmd run cloud:env:sync` and `npm.cmd run cloud:setup -- --force` after
-rotating so Vercel and Postgres receive the new values. `--force` is required
-to replace existing tokens.
+Then run `npm.cmd run cloud:env:sync` and
+`npm.cmd run cloud:setup -- --force` so Vercel and Postgres receive the new
+values. `--force` is required to replace existing tokens.
 
 ## Environment variables
 
-Add every value from `.env.example` to the Vercel project and apply it to all
-Services/Daemons. The essential ones are:
-
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Postgres connection string (`?sslmode=require` when needed) |
-| `REDIS_URL` | Native Redis URL for BullMQ (`rediss://...` for TLS) |
+| `DATABASE_URL` | Neon Postgres connection string (`?sslmode=require`) |
 | `BLOB_READ_WRITE_TOKEN` | Upload/serve rendered MP4s |
 | `GROQ_API_KEY` | Rotated Groq key for topic/post phrasing |
 | `PEXELS_API_KEY` | Stock footage for renders |
 | `FB_PAGE_ACCESS_TOKEN` | Mind Melt Facts bootstrap token |
 | `FB_PAGE_TOKEN_1360698820465218` | Quran Tafheem bootstrap token |
 | `FB_PAGE_TOKEN_882471261626431` | Moral Values bootstrap token |
+| `REDIS_URL` | Local only (`redis://127.0.0.1:6379`), never pushed to Vercel |
 
 Page tokens are copied into Postgres once by `cloudSetup.js`. After rotation,
 update them through `POST /api/pages/:id/token` in the UI; values are stored in
 Postgres, never in `.env` or Git.
 
-## Bootstrap
-
-After the first deploy, create tables and import any bootstrap tokens:
-
-```bash
-# locally, with the same env vars as Vercel
-npm.cmd run cloud:setup
-```
-
-Or run `node scripts/cloudSetup.js --force` as a one-off container/daemon with
-the same environment. It only prints page names, never token values.
-
 ## Verify
 
-- `GET /healthz` on the deployed domain → `{ ok: true }`.
+- `GET /healthz` on the deployed Vercel domain → `{ ok: true }`.
 - `GET /api/pages` → three pages with `hasToken: true`.
-- `GET /api/queue` → `queue: video-upload` and counts.
-- `GET /api/videos` → Blob-backed videos after the worker renders one.
-- Daemon logs: `cloudWorker` waits for MPT `/openapi.json`, then prints
-  `video-upload worker ready`; the autopilots print their daily slot summary.
-- Trigger a manual Reel and a standard Video from the composer; both render at
-  `9:16` and land on the correct Facebook endpoint (`/video_reels` vs `/videos`).
+- `GET /api/videos` → Blob-backed videos after the local worker renders one.
+- `GET /api/queue` on Vercel → `unavailable: true` (expected on the free path).
+- Local `:3002/api/queue` → live BullMQ counts from local Redis.
+- Trigger a manual Reel and a standard Video from the local composer; both
+  render at `9:16` and land on the correct Facebook endpoint
+  (`/video_reels` vs `/videos`).
 
 ## Storage layout
 
 | Data | Local | Cloud |
 | --- | --- | --- |
-| Autopilot/Quran state | `data/*.json` | `app_state` table |
+| Autopilot/Quran state | `data/*.json` | `app_state` table (after cloud worker) |
 | Page tokens | `.env` | `page_tokens` table |
 | Publish history | `data/publish-history.jsonl` | `publish_history` table |
 | Rendered videos | `vendor/.../storage/tasks` | Vercel Blob + `videos` table |
-| Queue | local Redis | external Redis/BullMQ |
+| Queue | local Redis | not deployed on the free path |
 
 ## Notes
 
@@ -155,3 +142,5 @@ the same environment. It only prints page names, never token values.
   worker concurrency is 1 to keep memory usage predictable.
 - GitHub may warn about two MPT font files slightly over 50 MB. The push still
   succeeds; Git LFS can be added later if desired.
+- To render one grounded Quran Reel manually without publishing:
+  `npm.cmd run quran:render -- --ayah 22`.

@@ -10,28 +10,5 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "web" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
-  ],
-  "daemons": {
-    "video-worker": {
-      "root": ".",
-      "entrypoint": "Dockerfile.worker",
-      "instances": { "iad1": 1 },
-      "resources": { "requests": { "memory": "8Gi" } },
-      "terminationGracePeriodSeconds": 1800
-    },
-    "video-autopilot": {
-      "root": ".",
-      "entrypoint": "Dockerfile.node",
-      "command": ["node", "scripts/cloudAutopilot.js"],
-      "instances": { "iad1": 1 },
-      "resources": { "requests": { "memory": "1Gi" } }
-    },
-    "quran-autopilot": {
-      "root": ".",
-      "entrypoint": "Dockerfile.node",
-      "command": ["node", "scripts/cloudQuranAutopilot.js"],
-      "instances": { "iad1": 1 },
-      "resources": { "requests": { "memory": "1Gi" } }
-    }
-  }
+  ]
 }

@@ -5,8 +5,10 @@
  * storage. Same routes as scripts/publishUi.js, but pages, history and videos
  * come from Postgres/Blob instead of local files.
  *
- * Required env: DATABASE_URL, REDIS_URL, BLOB_READ_WRITE_TOKEN, page tokens in
- * the page_tokens table. Run node scripts/cloudSetup.js once after deploying.
+ * Required env: DATABASE_URL, BLOB_READ_WRITE_TOKEN, page tokens in the
+ * page_tokens table. REDIS_URL is optional: with no cloud queue, status is
+ * reported as unavailable and local rendering continues to use local Redis.
+ * Run node scripts/cloudSetup.js once after deploying.
  */
 
 const path = require('path');
@@ -88,7 +90,15 @@ async function main() {
   const pages = createCloudPageRegistry({ rootDir: ROOT_DIR, store });
   const videos = createCloudVideoLibrary(store);
   const history = createCloudPublishHistory(store);
-  const queue = new Queue(QUEUE_NAME, { connection: getConnectionOptions() });
+  // The free cloud path keeps rendering on the local machine, so Vercel does not
+  // need its own Redis. The queue is only used for live status/enqueue; without
+  // REDIS_URL those routes degrade gracefully instead of crashing the service.
+  const queue = process.env.REDIS_URL
+    ? new Queue(QUEUE_NAME, { connection: getConnectionOptions() })
+    : null;
+  const queueUnavailable = () => {
+    throw new Error('cloud queue is disabled — publish from the local UI');
+  };
 
   const autopilotConfig = createCloudConfigStore(
     store,
@@ -117,8 +127,11 @@ async function main() {
     pages,
     videos,
     history,
-    enqueue: (payload) => enqueueUploadJob(payload, {}, 'publish-existing'),
+    enqueue: queue
+      ? (payload) => enqueueUploadJob(payload, {}, 'publish-existing')
+      : queueUnavailable,
     jobStatus: async (jobId) => {
+      if (!queue) return null;
       const job = await queue.getJob(jobId);
       if (!job) return null;
       const data = job.data || {};
@@ -138,6 +151,17 @@ async function main() {
       };
     },
     queueCounts: async () => {
+      if (!queue) {
+        return {
+          queue: QUEUE_NAME,
+          unavailable: true,
+          waiting: 0,
+          active: 0,
+          completed: 0,
+          failed: 0,
+          delayed: 0,
+        };
+      }
       const counts = await queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed');
       return { queue: QUEUE_NAME, ...counts };
     },
@@ -177,7 +201,7 @@ async function main() {
   async function shutdown(signal) {
     console.log(`[cloudPublishUi] ${signal} — shutting down`);
     server.close();
-    await queue.close().catch(() => {});
+    if (queue) await queue.close().catch(() => {});
     await store.close().catch(() => {});
     process.exit(0);
   }

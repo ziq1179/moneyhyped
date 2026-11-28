@@ -9,6 +9,7 @@
     "start:worker": "node scripts/worker.js",
     "cloud:setup": "node scripts/cloudSetup.js",
     "cloud:env:sync": "node scripts/vercelEnvSync.js",
+    "cloud:local-env": "node scripts/syncLocalCloudEnv.js",
     "cloud:web": "node scripts/cloudPublishUi.js",
     "cloud:worker": "node scripts/cloudWorker.js",
     "cloud:autopilot": "node scripts/cloudAutopilot.js",

@@ -4,6 +4,8 @@
  * Push local configuration into the linked Vercel project without printing
  * secret values. Reads .env (app secrets) and .env.local (Vercel-injected
  * storage values), then calls `vercel env add` with values supplied via stdin.
+ * Local-only keys (REDIS_URL, MPT_START_API, local ports) are never pushed:
+ * this path keeps rendering on the local machine and deploys no daemons.
  *
  * Usage:
  *   node scripts/vercelEnvSync.js --dry-run
@@ -19,7 +21,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const PROJECT = 'moneyhyped';
 const ENVIRONMENT = 'production';
 
-const STORAGE_KEYS = ['DATABASE_URL', 'REDIS_URL', 'BLOB_READ_WRITE_TOKEN'];
+const STORAGE_KEYS = ['DATABASE_URL', 'BLOB_READ_WRITE_TOKEN'];
 const STORAGE_CANDIDATES = {
   DATABASE_URL: [
     'DATABASE_URL',
@@ -27,9 +29,18 @@ const STORAGE_CANDIDATES = {
     'POSTGRES_PRISMA_URL',
     'NEON_DATABASE_URL',
   ],
-  REDIS_URL: ['REDIS_URL', 'REDIS_TCP_URL', 'REDIS_TLS_URL'],
   BLOB_READ_WRITE_TOKEN: ['BLOB_READ_WRITE_TOKEN', 'VERCEL_BLOB_READ_WRITE_TOKEN'],
 };
+// Values that are meaningful only on this Windows machine. TZ is reserved by
+// Vercel and is already set in Dockerfile.web.
+const EXCLUDE_KEYS = new Set(['REDIS_URL', 'MPT_TASKS_DIR', 'TZ']);
+// Cloud values that must win even if local .env has a different value.
+const FORCE_CLOUD_DEFAULTS = new Set([
+  'PUBLISH_UI_HOST',
+  'PUBLISH_UI_PORT',
+  'MPT_START_API',
+  'MPT_API_URL',
+]);
 const SECRET_KEYS = new Set([
   ...STORAGE_KEYS,
   'GROQ_API_KEY',
@@ -54,7 +65,6 @@ const DEFAULTS = {
   MPT_START_API: 'true',
   MPT_API_URL: 'http://127.0.0.1:8080',
   MPT_READY_TIMEOUT_MS: '120000',
-  TZ: 'Asia/Karachi',
   PUBLISH_UI_HOST: '0.0.0.0',
   PUBLISH_UI_PORT: '3000',
   DATABASE_POOL_MAX: '5',
@@ -113,7 +123,7 @@ function buildValues() {
   const values = {};
 
   for (const [key, value] of Object.entries(appEnv)) {
-    if (hasValue(value)) values[key] = String(value).trim();
+    if (!EXCLUDE_KEYS.has(key) && hasValue(value)) values[key] = String(value).trim();
   }
 
   for (const key of STORAGE_KEYS) {
@@ -130,6 +140,10 @@ function buildValues() {
   for (const [key, defaultValue] of Object.entries(DEFAULTS)) {
     if (!hasValue(values[key])) values[key] = defaultValue;
   }
+  for (const key of FORCE_CLOUD_DEFAULTS) {
+    values[key] = DEFAULTS[key];
+  }
+  for (const key of EXCLUDE_KEYS) delete values[key];
 
   return values;
 }
@@ -173,7 +187,7 @@ function main() {
     addVariable(key, values[key]);
     console.log(`  pushed ${key}`);
   }
-  console.log('[vercelEnvSync] done. Redeploy so Services and Daemons receive the variables.');
+  console.log('[vercelEnvSync] done. Redeploy so the Vercel Service receives the variables.');
 }
 
 try {
