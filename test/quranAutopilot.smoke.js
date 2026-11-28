@@ -1,10 +1,10 @@
 'use strict';
 
 /**
- * Smoke tests for the Quran Tafheem text autopilot (no Groq or live Facebook):
+ * Smoke tests for the Quran Tafheem autopilot (no Groq or live Facebook):
  *   - ayah rotation/wrap and tafseer source lookup
- *   - 3 scheduled text jobs/day, idempotency, force and dry-run
- *   - worker postType "text" -> Graph /feed with history record
+ *   - 3 scheduled Urdu Reel jobs/day, idempotency, force and dry-run
+ *   - worker postType "text" -> Graph /feed with history record (legacy path)
  *
  * Run: node test/quranAutopilot.smoke.js
  */
@@ -24,6 +24,7 @@ const {
 const FAKE_POSTS = [19, 20, 21].map((ayah) => ({
   topic: `سورۃ فصلت: آیت ${ayah}`,
   title: `آیت ${ayah}: ایک نظر`,
+  script: `سورۃ فصلت کی آیت ${ayah} ہمیں بتاتی ہے کہ اللہ ہر چیز کو جانتا ہے اور ہر عمل کا حساب ہوگا۔`,
   caption: `سورۃ فصلت کی آیت ${ayah} کی مختصر تفسیر۔ اللہ ہر چیز کو جانتا ہے۔ #فصلت #تفسیر #قرآن`,
 }));
 
@@ -38,7 +39,11 @@ async function run() {
   const config = {
     enabled: true,
     pageId: '1360698820465218',
-    postType: 'text',
+    postType: 'reel',
+    voiceName: 'ur-PK-AsadNeural',
+    videoLanguage: 'ur',
+    videoSource: 'pexels',
+    videoTerms: 'calm nature, night sky',
     postsPerDay: 3,
     generateAtLocal: '04:30',
     windowStartLocal: '08:00',
@@ -112,7 +117,8 @@ async function run() {
   );
   assert.ok(seenPrompt.includes('آیت 19') && seenPrompt.includes('آیت 21'), 'source is passed to Groq');
   assert.ok(seenPrompt.includes('Write {count} posts'), '{count} is left for the Groq client');
-  console.log('ok  - quran: dry-run previews 3 grounded Urdu posts without enqueueing');
+  assert.ok(preview.entries.every((entry) => entry.postType === 'reel' && entry.script));
+  console.log('ok  - quran: dry-run previews 3 grounded Urdu Reels without enqueueing');
 
   // ---------- real (mocked) batch ----------
   const first = await autopilot.runOnce();
@@ -123,9 +129,14 @@ async function run() {
     ['fussilat-41:19', 'fussilat-41:20', 'fussilat-41:21']
   );
   for (const payload of enqueued) {
-    assert.strictEqual(payload.postType, 'text');
+    assert.strictEqual(payload.postType, 'reel');
     assert.strictEqual(payload.pageId, '1360698820465218');
     assert.strictEqual(payload.pageAccessToken, 'EAA-test-token');
+    assert.strictEqual(payload.voiceName, 'ur-PK-AsadNeural');
+    assert.strictEqual(payload.videoLanguage, 'ur');
+    assert.strictEqual(payload.videoSource, 'pexels');
+    assert.strictEqual(payload.videoTerms, 'calm nature, night sky');
+    assert.ok(payload.videoScript.includes('اللہ ہر چیز کو جانتا ہے'), 'grounded Urdu script is sent to the renderer');
     assert.ok(payload.description.includes('سورۃ فصلت'));
     assert.ok(payload.scheduledPublishTime > FIXED_NOW.getTime() / 1000 + 600);
   }
@@ -138,6 +149,7 @@ async function run() {
   assert.strictEqual(state.nextAyah, 22, 'next batch resumes at ayah 22');
   assert.strictEqual(state.entries.length, 3);
   assert.strictEqual(autopilot.status().doneToday, true);
+  assert.strictEqual(autopilot.status().postType, 'reel');
 
   const second = await autopilot.runOnce();
   assert.strictEqual(second.skipped, 'already-ran');
@@ -156,7 +168,7 @@ async function run() {
   assert.strictEqual(enqueued.length, 6);
   state = loadState(statePath);
   assert.strictEqual(state.nextAyah, 25);
-  console.log('ok  - quran: 3 scheduled text jobs/day, idempotency, force continues ayah rotation');
+  console.log('ok  - quran: 3 scheduled Urdu Reel jobs/day, idempotency, force continues ayah rotation');
 
   assert.strictEqual(autopilot.setEnabled(false), false);
   assert.strictEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')).enabled, false);

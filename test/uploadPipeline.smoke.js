@@ -370,6 +370,36 @@ async function run() {
   assert.strictEqual(mptStartBody.video_aspect, '9:16');
   console.log('ok  - processUploadJob: standard video post also renders 9:16');
 
+  // 4c. Urdu Reel render overrides (fixed script + voice) reach MoneyPrinterTurbo
+  resetFbState();
+  mptStartBody = null;
+  captureConsole(true);
+  await processUploadJob({
+    id: 'job-urdu',
+    attemptsMade: 0,
+    opts: { attempts: 5 },
+    data: {
+      topic: 'سورۃ فصلت: آیت 19',
+      pageId: 'page_42',
+      pageAccessToken: 'token_abc',
+      postType: 'reel',
+      title: 'آیت 19',
+      description: 'مختصر تفسیر #فصلت',
+      videoScript: 'اللہ ہر چیز کو جانتا ہے۔',
+      videoSource: 'pexels',
+      videoTerms: 'calm nature, night sky',
+      voiceName: 'ur-PK-AsadNeural',
+      videoLanguage: 'ur',
+      subtitleEnabled: true,
+    },
+  });
+  captureConsole(false);
+  assert.strictEqual(mptStartBody.video_script, 'اللہ ہر چیز کو جانتا ہے۔');
+  assert.strictEqual(mptStartBody.voice_name, 'ur-PK-AsadNeural');
+  assert.strictEqual(mptStartBody.video_language, 'ur');
+  assert.strictEqual(mptStartBody.video_terms, 'calm nature, night sky');
+  console.log('ok  - processUploadJob: Urdu Reel script and voice are forwarded to MPT');
+
   // 5. invalid payload -> UnrecoverableError (no retry)
   await assert.rejects(
     processUploadJob({ id: 'job-2', attemptsMade: 0, opts: {}, data: { topic: 'x' } }),

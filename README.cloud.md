@@ -13,8 +13,10 @@ Vercel Daemons.
   metadata is indexed in Postgres.
 - **Daemon `video-autopilot`** — `Dockerfile.node`, five 9:16 Reels/day for
   Mind Melt Facts, rendered early and scheduled between 09:00–21:00 PKT.
-- **Daemon `quran-autopilot`** — `Dockerfile.node`, three grounded Urdu text
-  posts/day for Quran Tafheem, rotating Surah Fussilat 41:19–25.
+- **Daemon `quran-autopilot`** — `Dockerfile.node`, three grounded 9:16 Urdu
+  Reels/day for Quran Tafheem, rotating Surah Fussilat 41:19–25. Narration uses
+  `ur-PK-AsadNeural`; each video script comes only from the curated tafseer
+  source, never from invented details.
 
 Routing and daemon definitions live in `vercel.json`. Daemons run in
 production only; the container region is `iad1` and `TZ=Asia/Karachi`.

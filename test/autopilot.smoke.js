@@ -88,6 +88,12 @@ async function run() {
   });
   assert.strictEqual(normalized.length, 4, 'recently used topic is dropped');
   assert.ok(normalized.every((post) => post.topic && post.caption && post.title));
+  assert.ok(normalized.every((post) => post.script === post.caption), 'script falls back to caption');
+  const withScript = normalizePosts(
+    { posts: [{ topic: 'Narration script check', title: 'T', caption: 'C', script: 'S' }] },
+    { count: 1, maxCaptionChars: 600, avoidKeys: [] }
+  );
+  assert.strictEqual(withScript[0].script, 'S', 'explicit narration script is preserved');
   console.log('ok  - groq: fenced JSON parsed, invalid text rejected, repeats dropped');
 
   const requests = [];

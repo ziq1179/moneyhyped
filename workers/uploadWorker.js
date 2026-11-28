@@ -300,6 +300,13 @@ async function processUploadJob(job, context = {}) {
     if (typeof job.data.subtitleEnabled === 'boolean') {
       renderOverrides.subtitle_enabled = job.data.subtitleEnabled;
     }
+    if (job.data.voiceName) renderOverrides.voice_name = String(job.data.voiceName);
+    if (job.data.videoLanguage) renderOverrides.video_language = String(job.data.videoLanguage);
+    if (job.data.videoTerms) renderOverrides.video_terms = String(job.data.videoTerms);
+    if (job.data.fontName) renderOverrides.font_name = String(job.data.fontName);
+    if (job.data.videoScriptPrompt) {
+      renderOverrides.video_script_prompt = String(job.data.videoScriptPrompt);
+    }
 
     // ---- Step 1: MoneyPrinterTurbo generation ----
     log(`Video Generation Started (job ${job.id}, topic "${topic}", aspect ${aspect}, attempt ${job.attemptsMade + 1}/${job.opts?.attempts ?? JOB_ATTEMPTS})`);
