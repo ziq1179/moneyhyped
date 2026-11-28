@@ -17,8 +17,12 @@ and serves the UI/API:
   both local autopilots keep generating Reels exactly as before.
 
 Because rendering is local, Vercel does **not** need Redis. The deployed
-`/api/queue` reports `unavailable: true`; use the local UI at `:3002` for live
-queue counts and manual publishing.
+`/api/queue` reports `unavailable: true` plus `manual: true` and on-demand
+trigger counts. The cloud Publish button writes a `manual_triggers` row in
+Neon; the local `scripts/cloudWorker.js` polls it, resolves the live page token
+from Postgres, and enqueues the render/publish job into local Redis. The token
+is never copied into the trigger row. Use the local UI at `:3002` for live
+BullMQ counts.
 
 > The paid full-cloud option (8 GiB renderer daemon running 24/7) was removed
 > from `vercel.json`. Re-adding it plus Vercel Pro would cost roughly
@@ -118,11 +122,12 @@ Postgres, never in `.env` or Git.
 - `GET /healthz` on the deployed Vercel domain → `{ ok: true }`.
 - `GET /api/pages` → three pages with `hasToken: true`.
 - `GET /api/videos` → Blob-backed videos after the local worker renders one.
-- `GET /api/queue` on Vercel → `unavailable: true` (expected on the free path).
+- `GET /api/queue` on Vercel → `unavailable: true`, `manual: true`, trigger counts.
+- `GET /api/triggers` on Vercel → on-demand requests with queued/active/done status.
 - Local `:3002/api/queue` → live BullMQ counts from local Redis.
-- Trigger a manual Reel and a standard Video from the local composer; both
-  render at `9:16` and land on the correct Facebook endpoint
-  (`/video_reels` vs `/videos`).
+- Trigger a Reel or standard Video from either composer; both render at `9:16`
+  and land on the correct Facebook endpoint (`/video_reels` vs `/videos`).
+  From the deployed UI the job is picked up by the local worker when it is online.
 
 ## Storage layout
 
@@ -132,6 +137,7 @@ Postgres, never in `.env` or Git.
 | Page tokens | `.env` | `page_tokens` table |
 | Publish history | `data/publish-history.jsonl` | `publish_history` table |
 | Rendered videos | `vendor/.../storage/tasks` | Vercel Blob + `videos` table |
+| On-demand publish | local Redis job | `manual_triggers` table + local worker |
 | Queue | local Redis | not deployed on the free path |
 
 ## Notes

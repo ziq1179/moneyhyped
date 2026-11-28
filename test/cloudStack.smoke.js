@@ -33,6 +33,7 @@ function mockPool(initial = {}) {
     tokens: new Map(Object.entries(initial.tokens || {})),
     history: [],
     videos: new Map(Object.entries(initial.videos || {})),
+    triggers: new Map(Object.entries(initial.triggers || {})),
     queries: [],
   };
 
@@ -83,6 +84,85 @@ function mockPool(initial = {}) {
           metadata: JSON.parse(params[8]),
         });
         return { rows: [] };
+      }
+      if (sql.startsWith('INSERT INTO manual_triggers')) {
+        data.triggers.set(params[0], {
+          id: params[0],
+          status: 'pending',
+          payload: JSON.parse(params[1]),
+          created_at: params[2],
+          claimed_at: null,
+          job_id: null,
+          result: null,
+          error: null,
+        });
+        return { rows: [] };
+      }
+      if (sql.startsWith('SELECT * FROM manual_triggers WHERE id')) {
+        const row = data.triggers.get(params[0]);
+        return { rows: row ? [{ ...row }] : [] };
+      }
+      if (sql.startsWith('SELECT * FROM manual_triggers ORDER BY')) {
+        const rows = [...data.triggers.values()]
+          .sort(
+            (a, b) =>
+              String(b.created_at).localeCompare(String(a.created_at)) ||
+              String(b.id).localeCompare(String(a.id))
+          )
+          .slice(0, params[0])
+          .map((row) => ({ ...row }));
+        return { rows };
+      }
+      if (sql.includes('UPDATE manual_triggers')) {
+        const updated = [];
+        for (const row of data.triggers.values()) {
+          let matched = false;
+          if (sql.includes("SET status = 'claiming'")) {
+            matched = row.id === params[0] && row.status === 'pending';
+            if (matched) {
+              row.status = 'claiming';
+              row.claimed_at = new Date().toISOString();
+            }
+          } else if (sql.includes("SET status = 'queued'")) {
+            matched = row.id === params[0];
+            if (matched) {
+              row.status = 'queued';
+              row.job_id = params[1];
+              row.claimed_at = new Date().toISOString();
+            }
+          } else if (sql.includes("status IN ('pending', 'claiming', 'queued')")) {
+            matched = row.job_id === params[0] &&
+              ['pending', 'claiming', 'queued'].includes(row.status);
+            if (matched) row.status = 'active';
+          } else if (sql.includes("SET status = 'completed'")) {
+            matched = row.job_id === params[0];
+            if (matched) {
+              row.status = 'completed';
+              row.result = JSON.parse(params[1]);
+            }
+          } else if (sql.includes("SET status = 'failed', error = $2 WHERE job_id")) {
+            matched = row.job_id === params[0];
+            if (matched) {
+              row.status = 'failed';
+              row.error = params[1];
+            }
+          } else if (sql.includes("SET status = 'failed', error = $2 WHERE id")) {
+            matched = row.id === params[0];
+            if (matched) {
+              row.status = 'failed';
+              row.error = params[1];
+            }
+          } else if (sql.includes("SET status = 'pending', claimed_at = NULL")) {
+            matched = row.status === 'claiming';
+            if (matched) {
+              row.status = 'pending';
+              row.claimed_at = null;
+              row.job_id = null;
+            }
+          }
+          if (matched) updated.push({ ...row });
+        }
+        return { rows: updated };
       }
       throw new Error(`unexpected SQL: ${sql}`);
     },
@@ -138,6 +218,46 @@ async function run() {
   assert.strictEqual(entries.length, 1);
   assert.strictEqual(entries[0].postId, 'p1');
   console.log('ok  - cloud publish history appends and reads newest first');
+
+  // ---------- manual trigger queue ----------
+  const trigger = await store.createManualTrigger({
+    pageId: 'p1',
+    postType: 'reel',
+    filePath: 'https://blob.example/a.mp4',
+  });
+  assert.strictEqual(trigger.status, 'pending');
+  const claimed = await store.claimManualTrigger(trigger.id);
+  assert.ok(claimed);
+  assert.strictEqual(claimed.status, 'claiming');
+  assert.strictEqual(await store.claimManualTrigger(trigger.id), null, 'claim is atomic');
+  const queued = await store.markManualTriggerQueued(trigger.id, 'job-trigger-1');
+  assert.strictEqual(queued.status, 'queued');
+  assert.strictEqual(queued.jobId, 'job-trigger-1');
+  const active = await store.markManualTriggerActiveByJobId('job-trigger-1');
+  assert.strictEqual(active.status, 'active');
+  const completed = await store.markManualTriggerDoneByJobId('job-trigger-1', {
+    permalink: 'https://www.facebook.com/reel/1',
+  });
+  assert.strictEqual(completed.status, 'completed');
+  assert.strictEqual(completed.result.permalink, 'https://www.facebook.com/reel/1');
+
+  const failed = await store.createManualTrigger({ pageId: 'p1' });
+  await store.markManualTriggerQueued(failed.id, 'job-trigger-2');
+  const failedByJob = await store.markManualTriggerFailedByJobId('job-trigger-2', 'bad token');
+  assert.strictEqual(failedByJob.status, 'failed');
+  assert.strictEqual(failedByJob.error, 'bad token');
+
+  const stale = await store.createManualTrigger({ pageId: 'p1' });
+  await store.claimManualTrigger(stale.id);
+  await store.requeueStaleManualTriggers();
+  assert.strictEqual((await store.getManualTrigger(stale.id)).status, 'pending');
+
+  const triggerRows = await store.listManualTriggers({ limit: 10 });
+  assert.strictEqual(triggerRows.length, 3);
+  assert.ok(triggerRows.some((row) => row.status === 'completed'));
+  assert.ok(triggerRows.some((row) => row.status === 'failed'));
+  assert.ok(triggerRows.some((row) => row.status === 'pending'));
+  console.log('ok  - manual triggers claim, queue, status updates and requeue');
 
   // ---------- cloud page registry ----------
   const configDir = path.join(tempRoot, 'config');

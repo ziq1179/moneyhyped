@@ -6,9 +6,10 @@
  * come from Postgres/Blob instead of local files.
  *
  * Required env: DATABASE_URL, BLOB_READ_WRITE_TOKEN, page tokens in the
- * page_tokens table. REDIS_URL is optional: with no cloud queue, status is
- * reported as unavailable and local rendering continues to use local Redis.
- * Run node scripts/cloudSetup.js once after deploying.
+ * page_tokens table. REDIS_URL is optional: with no cloud queue, the Publish
+ * button writes a manual_trigger row that the local renderer picks up and
+ * enqueues into its own Redis. Run node scripts/cloudSetup.js once after
+ * deploying.
  */
 
 const path = require('path');
@@ -97,8 +98,19 @@ async function main() {
   const queue = process.env.REDIS_URL
     ? new Queue(QUEUE_NAME, { connection: getConnectionOptions() })
     : null;
-  const queueUnavailable = () => {
-    throw new Error('cloud queue is disabled — publish from the local UI');
+  // With no cloud Redis, the Publish button writes a trigger into Postgres.
+  // The local renderer polls these and enqueues them into its own BullMQ.
+  const manualTriggers = {
+    list: (options) => store.listManualTriggers(options),
+  };
+  const enqueueManualTrigger = async (payload) => {
+    // Never duplicate the live Facebook token into the trigger row. The local
+    // worker resolves it from page_tokens using pageId before rendering.
+    const { pageAccessToken, ...triggerPayload } = payload || {};
+    void pageAccessToken;
+    const trigger = await store.createManualTrigger(triggerPayload);
+    console.log(`[cloudPublishUi] manual trigger ${trigger.id} queued for local worker`);
+    return { id: trigger.id };
   };
 
   const autopilotConfig = createCloudConfigStore(
@@ -130,9 +142,35 @@ async function main() {
     history,
     enqueue: queue
       ? (payload) => enqueueUploadJob(payload, {}, 'publish-existing')
-      : queueUnavailable,
+      : enqueueManualTrigger,
     jobStatus: async (jobId) => {
-      if (!queue) return null;
+      if (!queue) {
+        const trigger = await store.getManualTrigger(jobId);
+        if (!trigger) return null;
+        const stateMap = {
+          pending: 'waiting',
+          claiming: 'waiting',
+          queued: 'waiting',
+          active: 'active',
+          completed: 'completed',
+          failed: 'failed',
+        };
+        const data = trigger.payload || {};
+        return {
+          id: trigger.id,
+          name: 'manual-trigger',
+          state: stateMap[trigger.status] || trigger.status,
+          attemptsMade: 0,
+          attemptsTotal: null,
+          failedReason: trigger.error || null,
+          result: trigger.result || null,
+          pageId: data.pageId || null,
+          pageName: data.pageName || null,
+          postType: data.postType || null,
+          title: data.title || null,
+          scheduledPublishTime: data.scheduledPublishTime || null,
+        };
+      }
       const job = await queue.getJob(jobId);
       if (!job) return null;
       const data = job.data || {};
@@ -153,19 +191,23 @@ async function main() {
     },
     queueCounts: async () => {
       if (!queue) {
+        const all = await store.listManualTriggers({ limit: 200 });
+        const count = (status) => all.filter((trigger) => trigger.status === status).length;
         return {
           queue: QUEUE_NAME,
           unavailable: true,
-          waiting: 0,
-          active: 0,
-          completed: 0,
-          failed: 0,
+          manual: true,
+          waiting: count('pending') + count('claiming') + count('queued'),
+          active: count('active'),
+          completed: count('completed'),
+          failed: count('failed'),
           delayed: 0,
         };
       }
       const counts = await queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed');
       return { queue: QUEUE_NAME, ...counts };
     },
+    triggers: manualTriggers,
     verifyPageToken,
     autopilot: createAutopilotScheduler({
       configStore: autopilotConfig,

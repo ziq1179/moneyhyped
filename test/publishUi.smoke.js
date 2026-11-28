@@ -6,7 +6,8 @@
  *   - video library: scanning task dirs, newest-first, path safety
  *   - publish history: append/read ordering
  *   - HTTP API: pages, videos, preview (Range), publish validation,
- *     scheduling window, job status, history, queue, token connect, statics
+ *     scheduling window, job status, history, queue, triggers, token connect,
+ *     statics
  *
  * Run: node test/publishUi.smoke.js
  */
@@ -143,6 +144,18 @@ async function run() {
     { id: 'p2', name: 'Page Two', hasToken: false },
   ];
   const calls = { enqueue: [], saved: [] };
+  const triggerRows = [
+    {
+      id: 'trigger-1',
+      status: 'queued',
+      payload: { pageId: 'p1', postType: 'reel' },
+      createdAt: new Date().toISOString(),
+      claimedAt: null,
+      jobId: 'job-1',
+      result: null,
+      error: null,
+    },
+  ];
 
   const { server } = createPublishUiServer({
     publicDir: PUBLIC_DIR,
@@ -183,6 +196,9 @@ async function run() {
       };
     },
     queueCounts: async () => ({ queue: 'video-upload', waiting: 1, active: 0, failed: 2 }),
+    triggers: {
+      list: async ({ limit = 50 } = {}) => triggerRows.slice(0, Number(limit) || 50),
+    },
     verifyPageToken: async (pageId, token) => {
       if (token !== GOOD_TOKEN) {
         const error = new Error('Facebook rejected the token');
@@ -339,6 +355,12 @@ async function run() {
     assert.strictEqual(result.status, 200);
     assert.strictEqual(result.body.waiting, 1);
     console.log('ok  - http: GET /api/history and /api/queue');
+
+    result = await jsonRequest('/api/triggers?limit=5');
+    assert.strictEqual(result.status, 200);
+    assert.strictEqual(result.body.triggers.length, 1);
+    assert.strictEqual(result.body.triggers[0].id, 'trigger-1');
+    console.log('ok  - http: GET /api/triggers');
 
     // token connect
     result = await jsonRequest('/api/pages/p2/token', {
