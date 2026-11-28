@@ -186,7 +186,14 @@ function openBrowser(url) {
   try {
     // eslint-disable-next-line global-require
     const { spawn } = require('child_process');
-    spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+    // cmd.exe treats & as a command separator, so quote the URL and pass the
+    // arguments verbatim. Otherwise the browser receives a truncated URL and
+    // Google reports "Required parameter is missing: response_type".
+    spawn('cmd', ['/c', 'start', '', `"${url}"`], {
+      detached: true,
+      stdio: 'ignore',
+      windowsVerbatimArguments: true,
+    }).unref();
   } catch {
     // Printing the URL below is enough if the shell cannot open a browser.
   }
