@@ -12,7 +12,7 @@
  * Usage:
  *   node scripts/getPageToken.js --user-token <token> --page MindMeltFactsOfficial
  *        [--app-id <id> --app-secret <secret>]   # makes the token long-lived
- *        [--write-env .env] [--no-write] [--list]
+ *        [--write-env .env] [--env-key FB_PAGE_TOKEN_<id>] [--no-write] [--list]
  *
  * Environment:
  *   FB_USER_ACCESS_TOKEN   user token (fallback for --user-token)
@@ -20,9 +20,8 @@
  *   FB_GRAPH_URL / FB_GRAPH_VERSION   (default: https://graph.facebook.com, v23.0)
  *
  * What it writes to .env (unless --no-write):
- *   FB_PAGE_ID=...
- *   FB_PAGE_ACCESS_TOKEN=...
- *   FB_PAGE_NAME=...
+ *   FB_PAGE_ID=..., FB_PAGE_ACCESS_TOKEN=..., FB_PAGE_NAME=...   (default key)
+ *   <env-key>=...                                               (custom key)
  *
  * Exit codes: 0 found, 1 Graph/API failure, 2 bad usage.
  */
@@ -74,6 +73,7 @@ Options:
   --app-id <id>           App id, enables the long-lived token exchange
   --app-secret <secret>   App secret, required with --app-id
   --write-env [file]      Where to save credentials (default: .env)
+  --env-key KEY           Env var for the page token (default: FB_PAGE_ACCESS_TOKEN)
   --no-write              Print only, do not touch .env
   --list                  List all pages, do not select one
   -h, --help              Show this help
@@ -507,13 +507,21 @@ async function main() {
 
   // ---- persist ----
   if (!args._flags.has('no-write')) {
+    const envKey = String(args['env-key'] || 'FB_PAGE_ACCESS_TOKEN');
+    if (!/^[A-Z][A-Z0-9_]*$/.test(envKey)) {
+      failUsage(`invalid --env-key "${envKey}" (use UPPER_SNAKE_CASE)`);
+    }
     const envPath = path.resolve(process.cwd(), args['write-env'] || '.env');
-    upsertEnvFile(envPath, {
-      FB_PAGE_ID: String(selected.id),
-      FB_PAGE_ACCESS_TOKEN: String(selected.access_token),
-      FB_PAGE_NAME: String(selected.name),
-    });
-    console.log(`[getPageToken] saved FB_PAGE_ID / FB_PAGE_ACCESS_TOKEN to ${envPath}`);
+    const values =
+      envKey === 'FB_PAGE_ACCESS_TOKEN'
+        ? {
+            FB_PAGE_ID: String(selected.id),
+            FB_PAGE_ACCESS_TOKEN: String(selected.access_token),
+            FB_PAGE_NAME: String(selected.name),
+          }
+        : { [envKey]: String(selected.access_token) };
+    upsertEnvFile(envPath, values);
+    console.log(`[getPageToken] saved ${Object.keys(values).join(', ')} to ${envPath}`);
   }
 
   console.log('');

@@ -27,12 +27,47 @@ production only; the container region is `iad1` and `TZ=Asia/Karachi`.
 1. **Rotate secrets first.** The Groq key and Facebook page tokens previously
    pasted in chat are exposed. Generate a new Groq key and new Page access
    tokens; do not paste them into chat or commit them.
-2. **Postgres** — any hosted instance (Neon, Supabase, Vercel Postgres, etc.).
-3. **Redis** — native TCP/TLS Redis 6.2+ with blocking commands. REST-only
-   serverless Redis cannot back BullMQ. Use a `redis://` or `rediss://` URL.
-4. **Vercel Blob** — create a store and copy its read/write token.
-5. **Vercel project** — import `https://github.com/ziq1179/moneyhyped.git`.
+2. **Vercel project** — import `https://github.com/ziq1179/moneyhyped.git`.
    Services and Daemons are currently Beta and must be enabled on the project.
+3. **Vercel Marketplace storage** — provision the three stores below.
+
+### Vercel Marketplace setup
+
+1. Open the project → **Integrations → Marketplace → Storage**.
+2. **Postgres**: install Neon (or Supabase), create a database, and connect it
+   to the project. If the provider injects a differently named variable, copy
+   its value into `DATABASE_URL`. Append `?sslmode=require` if the provider
+   requires TLS.
+3. **Redis**: install **Redis** (official Redis Cloud) or Upstash Redis. Create
+   a native TCP/TLS database (Redis 6.2+, Essentials/Fixed plan) and connect it.
+   Copy the TCP URL into `REDIS_URL` (`rediss://...`). Do **not** use a
+   REST-only URL: BullMQ needs persistent connections and blocking commands.
+4. **Blob**: **Storage → Blob → Create Store**, then connect it to the project.
+   This injects `BLOB_READ_WRITE_TOKEN`.
+5. Add the app-specific variables below, then redeploy so every Service and
+   Daemon receives them.
+
+### Refresh the Facebook tokens
+
+The current local page tokens were minted from short-lived user tokens and
+expire about an hour after generation. Generate non-expiring page tokens
+locally using the app's long-lived exchange; keep the values out of chat:
+
+```powershell
+$env:FB_APP_ID="<app id>"
+$env:FB_APP_SECRET="<app secret>"
+$env:FB_USER_ACCESS_TOKEN="<fresh Graph Explorer user token>"
+
+# scopes: pages_show_list, pages_read_engagement, pages_manage_posts
+npm.cmd run fb:token -- --page 1324478354085216
+npm.cmd run fb:token -- --page 1360698820465218 --env-key FB_PAGE_TOKEN_1360698820465218
+npm.cmd run fb:token -- --page 882471261626431 --env-key FB_PAGE_TOKEN_882471261626431
+```
+
+Restart the local daemons/worker afterwards, then run `cloud:setup` again so the
+new tokens reach Postgres. The three Quran posts already scheduled at
+11:55 / 14:55 / 17:55 PKT were created before the old token expired and should
+still publish on schedule.
 
 ## Environment variables
 
