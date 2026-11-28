@@ -33,6 +33,7 @@ const {
   readConfig: readJsonConfig,
 } = require('../lib/autopilotScheduler');
 const { createQuranAutopilot } = require('../lib/quranAutopilot');
+const { createReelGenerator } = require('../lib/reelGenerator');
 const {
   enqueueUploadJob,
   getConnectionOptions,
@@ -143,6 +144,7 @@ async function main() {
     enqueue: queue
       ? (payload) => enqueueUploadJob(payload, {}, 'publish-existing')
       : enqueueManualTrigger,
+    buildGeneratePayload: createReelGenerator({ rootDir: ROOT_DIR }).buildPayload,
     jobStatus: async (jobId) => {
       if (!queue) {
         const trigger = await store.getManualTrigger(jobId);
@@ -167,6 +169,8 @@ async function main() {
           pageId: data.pageId || null,
           pageName: data.pageName || null,
           postType: data.postType || null,
+          mode: data.grounded ? 'quran' : data.topic ? 'topic' : null,
+          topic: data.topic || null,
           title: data.title || null,
           scheduledPublishTime: data.scheduledPublishTime || null,
         };
@@ -185,6 +189,8 @@ async function main() {
         pageId: data.pageId || null,
         pageName: data.pageName || null,
         postType: data.postType || null,
+        mode: data.grounded ? 'quran' : data.topic ? 'topic' : null,
+        topic: data.topic || null,
         title: data.title || null,
         scheduledPublishTime: data.scheduledPublishTime || null,
       };

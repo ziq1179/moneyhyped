@@ -66,7 +66,7 @@
           <span class="step">📖</span>
           <div>
             <h2>Quran Tafheem</h2>
-            <p class="muted">3 Urdu text posts/day — Fussilat 41:19–25.</p>
+            <p class="muted">3 grounded Urdu Reels/day — Fussilat 41:19–25.</p>
           </div>
         </div>
         <div id="quran-autopilot-body" class="auto-body" aria-live="polite"></div>
@@ -75,6 +75,75 @@
     </div>
 
     <div class="column wide">
+      <section class="card" id="generate-card">
+        <div class="card-head">
+          <span class="step">✨</span>
+          <div>
+            <h2>Generate &amp; publish</h2>
+            <p class="muted">Render a fresh 9:16 Reel on the PC, then post it.</p>
+          </div>
+        </div>
+
+        <div class="segmented" id="generate-mode" role="group" aria-label="Reel type">
+          <button type="button" data-mode="topic" class="active">Topic Reel</button>
+          <button type="button" data-mode="quran">Quran Ayah Reel</button>
+        </div>
+
+        <label class="field" id="gen-topic-field">
+          <span class="field-label">Topic</span>
+          <input id="gen-topic-input" type="text" maxlength="160" placeholder="e.g. Ocean animals that glow" />
+        </label>
+
+        <label class="field hidden" id="gen-ayah-field">
+          <span class="field-label">Ayah <span class="hint">Fussilat 41:19–25</span></span>
+          <input id="gen-ayah-input" type="number" min="19" max="25" value="22" />
+        </label>
+
+        <div class="row" id="gen-title-row">
+          <div class="field grow">
+            <span class="field-label">Title <span class="hint">(optional)</span></span>
+            <input id="gen-title-input" type="text" maxlength="255" />
+          </div>
+        </div>
+
+        <label class="field" id="gen-caption-field">
+          <span class="field-label">
+            Caption
+            <span class="hint">(optional)</span>
+          </span>
+          <textarea id="gen-caption-input" rows="3" maxlength="10000" placeholder="Add hashtags or extra context…"></textarea>
+        </label>
+
+        <p class="muted hidden" id="gen-quran-note">
+          Urdu narration is copied verbatim from the curated tafseer sources. Title and caption are
+          filled automatically — nothing religious is invented.
+        </p>
+
+        <p class="muted" id="gen-page-hint">Publishing to <strong id="gen-page-name">—</strong></p>
+
+        <div class="row">
+          <div class="field grow">
+            <span class="field-label">When</span>
+            <div class="segmented" id="generate-when" role="group" aria-label="Generate timing">
+              <button type="button" data-when="now" class="active">Now</button>
+              <button type="button" data-when="schedule">Schedule</button>
+            </div>
+          </div>
+        </div>
+
+        <label class="field schedule-field hidden" id="generate-schedule-field">
+          <span class="field-label">Publish at <span class="hint">(10 min – 29 days ahead)</span></span>
+          <input id="generate-schedule-input" type="datetime-local" />
+        </label>
+
+        <button class="btn primary" id="generate-btn" type="button" disabled>
+          <span class="btn-label">Generate &amp; publish</span>
+          <span class="spinner hidden" aria-hidden="true"></span>
+        </button>
+
+        <p class="error hidden" id="generate-error"></p>
+      </section>
+
       <section class="card" id="composer-card">
         <div class="card-head">
           <span class="step">3</span>

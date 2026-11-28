@@ -5,6 +5,7 @@
  *   - MPT config.toml generation from env secrets
  *   - Postgres-backed store queries via a mock pool
  *   - cloud page registry / video library
+ *   - on-demand topic and grounded Quran Reel payloads
  *   - artifact localization from an HTTP URL
  *
  * Run: node test/cloudStack.smoke.js
@@ -26,6 +27,7 @@ const {
   createCloudPublishHistory,
 } = require('../lib/cloudAdapters');
 const { createArtifactStore } = require('../lib/artifactStore');
+const { createReelGenerator } = require('../lib/reelGenerator');
 
 function mockPool(initial = {}) {
   const data = {
@@ -258,6 +260,42 @@ async function run() {
   assert.ok(triggerRows.some((row) => row.status === 'failed'));
   assert.ok(triggerRows.some((row) => row.status === 'pending'));
   console.log('ok  - manual triggers claim, queue, status updates and requeue');
+
+  // ---------- on-demand Reel payloads ----------
+  const repoRoot = path.resolve(__dirname, '..');
+  const generator = createReelGenerator({ rootDir: repoRoot });
+  const topicPayload = await generator.buildPayload({
+    mode: 'topic',
+    topic: 'Ocean animals that glow',
+    title: 'Living light',
+  });
+  assert.strictEqual(topicPayload.postType, 'reel');
+  assert.strictEqual(topicPayload.topic, 'Ocean animals that glow');
+  assert.strictEqual(topicPayload.title, 'Living light');
+  assert.strictEqual(topicPayload.grounded, undefined);
+
+  const quranPayload = await generator.buildPayload({
+    mode: 'quran',
+    ayah: 22,
+    title: 'Invented claim',
+    description: 'Invented caption',
+  });
+  const source = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'config', 'quran-fussilat-19-25.json'), 'utf8')
+  );
+  const ayah22 = source.ayahs.find((item) => Number(item.ayah) === 22);
+  assert.strictEqual(quranPayload.postType, 'reel');
+  assert.strictEqual(quranPayload.grounded, true);
+  assert.strictEqual(quranPayload.title, 'سورۃ فصلت: آیت 22');
+  assert.ok(!String(quranPayload.description).includes('Invented'));
+  assert.ok(quranPayload.videoScript.includes(ayah22.urduTranslation));
+  assert.ok(quranPayload.videoScript.includes(ayah22.tafseerPoint));
+  assert.strictEqual(quranPayload.voiceName, 'ur-PK-AsadNeural');
+  await assert.rejects(
+    () => generator.buildPayload({ mode: 'quran', ayah: 26 }),
+    /between 19 and 25/
+  );
+  console.log('ok  - on-demand Reel payloads: topic and grounded Quran');
 
   // ---------- cloud page registry ----------
   const configDir = path.join(tempRoot, 'config');

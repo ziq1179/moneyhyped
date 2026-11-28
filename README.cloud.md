@@ -83,6 +83,20 @@ The local UI can also use cloud storage:
 node scripts/cloudPublishUi.js   # PORT from .env (default 3002 locally)
 ```
 
+## Generate & publish a Reel on demand
+
+The composer has a **Generate & publish** card with two options:
+
+- **Topic Reel** — MoneyPrinterTurbo writes the narration from a user topic
+  (Groq-backed, same as the autopilot).
+- **Quran Ayah Reel** — ayah 19–25 of Surah Fussilat; the Urdu narration is
+  copied verbatim from `config/quran-fussilat-19-25.json`, never invented by a
+  model. Title and caption are filled from the curated source.
+
+From the deployed UI the request is stored as a manual trigger; the local
+worker renders it and publishes when the PC is online. Schedule requests use
+the same 10-minute to 29-day window as existing-video publishes.
+
 ## Refresh the Facebook tokens
 
 The page tokens were minted through the long-lived exchange and report
@@ -127,7 +141,9 @@ Postgres, never in `.env` or Git.
 - Local `:3002/api/queue` → live BullMQ counts from local Redis.
 - Trigger a Reel or standard Video from either composer; both render at `9:16`
   and land on the correct Facebook endpoint (`/video_reels` vs `/videos`).
-  From the deployed UI the job is picked up by the local worker when it is online.
+- Generate a topic Reel and a grounded Quran ayah Reel from the new
+  **Generate & publish** card. From the deployed UI the job is picked up by the
+  local worker when it is online.
 
 ## Storage layout
 

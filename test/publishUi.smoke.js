@@ -6,8 +6,8 @@
  *   - video library: scanning task dirs, newest-first, path safety
  *   - publish history: append/read ordering
  *   - HTTP API: pages, videos, preview (Range), publish validation,
- *     scheduling window, job status, history, queue, triggers, token connect,
- *     statics
+ *     generate + publish (topic and Quran), scheduling window, job status,
+ *     history, queue, triggers, token connect, statics
  *
  * Run: node test/publishUi.smoke.js
  */
@@ -185,7 +185,27 @@ async function run() {
     history,
     enqueue: async (payload) => {
       calls.enqueue.push(payload);
-      return { id: 'job-1' };
+      return { id: `job-${calls.enqueue.length}` };
+    },
+    buildGeneratePayload: async ({ mode, topic, ayah, title, description }) => {
+      if (mode === 'quran') {
+        return {
+          postType: 'reel',
+          topic: `سورۃ فصلت: آیت ${ayah}`,
+          title: `سورۃ فصلت: آیت ${ayah}`,
+          description: 'curated Urdu translation',
+          taskId: `fussilat-41:${ayah}`,
+          videoScript: 'curated Urdu tafseer',
+          grounded: true,
+        };
+      }
+      return {
+        postType: 'reel',
+        topic: String(topic || '').trim(),
+        title: String(title || topic).trim(),
+        description: String(description || topic).trim(),
+        taskId: null,
+      };
     },
     jobStatus: async (id) => {
       if (id !== 'job-1') return null;
@@ -335,6 +355,51 @@ async function run() {
     assert.strictEqual(result.status, 400);
     assert.strictEqual(calls.enqueue.length, 2, 'invalid requests must not enqueue');
     console.log('ok  - http: publish validation (token, type, schedule window, task)');
+
+    // generate + publish (topic)
+    result = await jsonRequest('/api/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        mode: 'topic',
+        pageId: 'p1',
+        topic: 'Ocean animals that glow',
+        title: ' Living light ',
+        description: ' Deep sea facts ',
+      }),
+    });
+    assert.strictEqual(result.status, 202);
+    assert.strictEqual(result.body.status, 'queued');
+    assert.strictEqual(result.body.postType, 'reel');
+    assert.strictEqual(calls.enqueue.length, 3);
+    const generated = calls.enqueue[2];
+    assert.strictEqual(generated.topic, 'Ocean animals that glow');
+    assert.strictEqual(generated.title, 'Living light');
+    assert.strictEqual(generated.description, 'Deep sea facts');
+    assert.strictEqual(generated.postType, 'reel');
+    assert.strictEqual(generated.pageAccessToken, GOOD_TOKEN);
+    console.log('ok  - http: POST /api/generate renders and publishes a topic Reel');
+
+    // generate + publish (grounded Quran ayah)
+    result = await jsonRequest('/api/generate', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'quran', pageId: 'p1', ayah: 22 }),
+    });
+    assert.strictEqual(result.status, 202);
+    assert.strictEqual(calls.enqueue.length, 4);
+    const quranGenerated = calls.enqueue[3];
+    assert.strictEqual(quranGenerated.taskId, 'fussilat-41:22');
+    assert.strictEqual(quranGenerated.grounded, true);
+    assert.ok(quranGenerated.videoScript.includes('curated Urdu tafseer'));
+    assert.strictEqual(quranGenerated.postType, 'reel');
+    console.log('ok  - http: POST /api/generate uses the grounded Quran path');
+
+    result = await jsonRequest('/api/generate', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'story', pageId: 'p1', topic: 'A topic here' }),
+    });
+    assert.strictEqual(result.status, 400);
+    assert.strictEqual(calls.enqueue.length, 4, 'invalid generation must not enqueue');
+    console.log('ok  - http: generate validation (mode, topic)');
 
     // jobs
     result = await jsonRequest('/api/jobs/job-1');

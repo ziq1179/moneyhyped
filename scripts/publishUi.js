@@ -27,6 +27,7 @@ const { createVideoLibrary } = require('../lib/videoLibrary');
 const { createPublishHistory } = require('../lib/publishHistory');
 const { createAutopilotScheduler } = require('../lib/autopilotScheduler');
 const { createQuranAutopilot } = require('../lib/quranAutopilot');
+const { createReelGenerator } = require('../lib/reelGenerator');
 const {
   enqueueUploadJob,
   getConnectionOptions,
@@ -86,6 +87,7 @@ const { server } = createPublishUiServer({
   videos,
   history,
   enqueue: (payload) => enqueueUploadJob(payload, {}, 'publish-existing'),
+  buildGeneratePayload: createReelGenerator({ rootDir: ROOT_DIR }).buildPayload,
   jobStatus: async (jobId) => {
     const job = await queue.getJob(jobId);
     if (!job) return null;
@@ -101,6 +103,8 @@ const { server } = createPublishUiServer({
       pageId: data.pageId || null,
       pageName: data.pageName || null,
       postType: data.postType || null,
+      mode: data.grounded ? 'quran' : data.topic ? 'topic' : null,
+      topic: data.topic || null,
       title: data.title || null,
       scheduledPublishTime: data.scheduledPublishTime || null,
     };

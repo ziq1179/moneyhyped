@@ -11,9 +11,12 @@ const state = {
   taskId: null,
   postType: 'reel',
   when: 'now',
+  generateMode: 'topic',
+  generateWhen: 'now',
   jobId: null,
   pollTimer: null,
   publishing: false,
+  generating: false,
   lastJobKey: 'lvb.lastJobId',
 };
 
@@ -167,6 +170,7 @@ function selectPage(pageId) {
   state.pageId = pageId;
   renderPages();
   updateSummary();
+  updateGenerateButton();
 }
 
 /* ── video library ────────────────────────────────────────────────────────── */
@@ -325,6 +329,101 @@ function showStatus() {
   $('#error-box').classList.add('hidden');
 }
 
+/* ── generate + publish ───────────────────────────────────────────────────── */
+
+function setGenerateMode(mode) {
+  state.generateMode = mode === 'quran' ? 'quran' : 'topic';
+  document.querySelectorAll('#generate-mode button').forEach((button) => {
+    button.classList.toggle('active', button.dataset.mode === state.generateMode);
+  });
+
+  const quran = state.generateMode === 'quran';
+  $('#gen-topic-field').classList.toggle('hidden', quran);
+  $('#gen-ayah-field').classList.toggle('hidden', !quran);
+  $('#gen-title-row').classList.toggle('hidden', quran);
+  $('#gen-caption-field').classList.toggle('hidden', quran);
+  $('#gen-quran-note').classList.toggle('hidden', !quran);
+  updateGenerateButton();
+}
+
+function setGenerateWhen(when) {
+  state.generateWhen = when === 'schedule' ? 'schedule' : 'now';
+  document.querySelectorAll('#generate-when button').forEach((button) => {
+    button.classList.toggle('active', button.dataset.when === state.generateWhen);
+  });
+  $('#generate-schedule-field').classList.toggle('hidden', state.generateWhen !== 'schedule');
+  updateGenerateButton();
+}
+
+function updateGenerateButton() {
+  const button = $('#generate-btn');
+  if (!button) return;
+  const page = state.pages.find((candidate) => candidate.id === state.pageId);
+  button.disabled = !page || !page.hasToken || state.generating;
+  button.querySelector('.btn-label').textContent =
+    state.generateWhen === 'schedule' ? 'Generate & schedule' : 'Generate & publish';
+  $('#gen-page-name').textContent = page ? page.name : '—';
+}
+
+async function generateReel() {
+  const page = state.pages.find((candidate) => candidate.id === state.pageId);
+  if (!page || !page.hasToken) return showError('Connect a Facebook page first.');
+  if (state.generateWhen === 'schedule' && !$('#generate-schedule-input').value) {
+    return showError('Pick a date and time for the scheduled Reel.');
+  }
+
+  const body = {
+    mode: state.generateMode,
+    pageId: page.id,
+    scheduleAt:
+      state.generateWhen === 'schedule'
+        ? new Date($('#generate-schedule-input').value).toISOString()
+        : undefined,
+  };
+  if (state.generateMode === 'quran') {
+    body.ayah = Number($('#gen-ayah-input').value);
+  } else {
+    body.topic = $('#gen-topic-input').value.trim();
+    body.title = $('#gen-title-input').value.trim() || undefined;
+    body.description = $('#gen-caption-input').value.trim() || undefined;
+  }
+
+  state.generating = true;
+  updateGenerateButton();
+  $('#generate-btn').querySelector('.spinner').classList.remove('hidden');
+  $('#generate-error').classList.add('hidden');
+  document.querySelector('#steps li[data-step="upload"]').textContent = 'Rendering & uploading';
+  showStatus();
+  setSteps({ active: 'queued' });
+  $('#status-line').textContent = 'Render job queued — MoneyPrinterTurbo will start shortly…';
+  $('#post-link').classList.add('hidden');
+
+  try {
+    const result = await api('/api/generate', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    state.jobId = result.jobId;
+    localStorage.setItem(state.lastJobKey, result.jobId);
+    $('#status-line').textContent = result.scheduledPublishTime
+      ? `Job ${result.jobId} queued — scheduled for ${formatWhen(
+          new Date(result.scheduledPublishTime * 1000).toISOString()
+        )}.`
+      : `Job ${result.jobId} queued — rendering now.`;
+    pollJob(result.jobId);
+  } catch (error) {
+    finishPublish();
+    if (error.status && error.status < 500) {
+      $('#status').classList.add('hidden');
+    } else {
+      setSteps({ active: 'queued', failed: true });
+    }
+    $('#generate-error').textContent = error.message;
+    $('#generate-error').classList.remove('hidden');
+    showError(error.message);
+  }
+}
+
 async function publish() {
   const page = state.pages.find((candidate) => candidate.id === state.pageId);
   const video = currentVideo();
@@ -337,6 +436,7 @@ async function publish() {
   state.publishing = true;
   $('#publish-btn').disabled = true;
   $('#publish-btn').querySelector('.spinner').classList.remove('hidden');
+  document.querySelector('#steps li[data-step="upload"]').textContent = 'Uploading to Facebook';
   showStatus();
   setSteps({ active: 'queued' });
   $('#status-line').textContent = 'Sending the job to the queue…';
@@ -416,7 +516,9 @@ async function pollJob(jobId) {
 
     if (stateName === 'active') {
       setSteps({ active: 'upload' });
-      $('#status-line').textContent = 'Uploading to Facebook… this can take a minute.';
+      $('#status-line').textContent = job.mode
+        ? 'Rendering and uploading… this can take 5–15 minutes.'
+        : 'Uploading to Facebook… this can take a minute.';
     } else {
       setSteps({ active: 'queued' });
       $('#status-line').textContent =
@@ -438,8 +540,11 @@ async function pollJob(jobId) {
 
 function finishPublish() {
   state.publishing = false;
+  state.generating = false;
   $('#publish-btn').querySelector('.spinner').classList.add('hidden');
+  $('#generate-btn').querySelector('.spinner').classList.add('hidden');
   updateSummary();
+  updateGenerateButton();
 }
 
 function showError(message) {
@@ -741,6 +846,7 @@ async function loadPages() {
     }
     renderPages();
     updateSummary();
+    updateGenerateButton();
   } catch (error) {
     toast(`Pages unavailable: ${error.message}`, 'error');
   }
@@ -779,12 +885,33 @@ function defaultScheduleValue() {
   )}:${pad(date.getMinutes())}`;
 }
 
+function defaultGenerateScheduleValue() {
+  // Rendering can take 5–15+ minutes; give the worker comfortable headroom.
+  const date = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  date.setSeconds(0, 0);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
 function wireEvents() {
   $('#refresh-btn').addEventListener('click', refreshAll);
   $('#history-refresh').addEventListener('click', loadHistory);
   $('#autopilot-toggle').addEventListener('click', toggleAutopilot);
   $('#quran-autopilot-toggle').addEventListener('click', toggleQuranAutopilot);
   $('#publish-btn').addEventListener('click', publish);
+  $('#generate-btn').addEventListener('click', generateReel);
+
+  document.querySelectorAll('#generate-mode button').forEach((button) => {
+    button.addEventListener('click', () => setGenerateMode(button.dataset.mode));
+  });
+  document.querySelectorAll('#generate-when button').forEach((button) => {
+    button.addEventListener('click', () => setGenerateWhen(button.dataset.when));
+  });
+  $('#gen-topic-input').addEventListener('input', updateGenerateButton);
+  $('#gen-ayah-input').addEventListener('input', updateGenerateButton);
+  $('#generate-schedule-input').addEventListener('input', updateGenerateButton);
 
   document.querySelectorAll('#post-type button').forEach((button) => {
     button.addEventListener('click', () => setPostType(button.dataset.type));
@@ -810,9 +937,12 @@ function wireEvents() {
 
 async function init() {
   $('#schedule-input').value = defaultScheduleValue();
+  $('#generate-schedule-input').value = defaultGenerateScheduleValue();
   wireEvents();
   setPostType('reel');
   setWhen('now');
+  setGenerateMode('topic');
+  setGenerateWhen('now');
   updateCounter();
   await refreshAll();
 
