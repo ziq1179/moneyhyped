@@ -1,0 +1,10 @@
+node_modules
+vendor
+data
+storage
+logs
+*.log
+.env
+.env.*
+.vercel
+.git
