@@ -95,7 +95,49 @@ The composer has a **Generate & publish** card with two options:
 
 From the deployed UI the request is stored as a manual trigger; the local
 worker renders it and publishes when the PC is online. Schedule requests use
-the same 10-minute to 29-day window as existing-video publishes.
+the same 10-minute to 29-day window as existing-video publishes. `cloud:env:sync`
+explicitly skips the `YOUTUBE_*` keys.
+
+## Manual YouTube Shorts (local credentials only)
+
+The **Destination → YouTube Shorts** control publishes an existing 9:16 MP4 or
+generates a fresh Short through the same local renderer. It is deliberately
+manual-only: neither autopilot posts to YouTube, and no `YOUTUBE_*` value is
+ever added to Vercel.
+
+Uploads use the direct YouTube Data API v3 with an OAuth refresh token. The
+flow is refresh access token → `videos.insert` resumable init → chunked `PUT`.
+`#shorts` is added to the title and description when missing. Immediate uploads
+are `public`; scheduled uploads are uploaded as `private` with `publishAt`,
+which YouTube requires for scheduled publishing. The same 10-minute to 29-day
+window applies. A normal `videos.insert` costs 1,600 quota units of the free
+10,000/day allowance, so manual-only use is intentional.
+
+One-time connection on this PC:
+
+1. In Google Cloud Console, enable **YouTube Data API v3** and create an OAuth
+   client of type **Desktop app**.
+2. Add `http://127.0.0.1:8090/oauth2callback` as an authorized redirect URI.
+3. Put `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET` in local `.env`.
+4. Run:
+
+   ```powershell
+   npm.cmd run yt:token
+   ```
+
+5. Approve the `youtube.upload` scope in the browser that opens. The helper
+   writes `YOUTUBE_REFRESH_TOKEN` to local `.env` and never prints token values.
+6. Restart `node scripts/cloudWorker.js` (or `node scripts/publishUi.js`) so the
+   worker picks up the new credentials.
+
+For a deployed request, the `manual_triggers` row contains only
+`platform: "youtube"` plus the video/script metadata — no page id, page token,
+or YouTube credential. The local worker resolves the YouTube credential from
+its own `.env` and writes the result back to Neon, including the Short URL.
+
+Permanent faults (missing/invalid credentials, quota exhaustion, malformed
+metadata) are marked unrecoverable and are not retried. Transport errors and
+HTTP 429/5xx use the same exponential backoff as Facebook jobs.
 
 ## Refresh the Facebook tokens
 
@@ -126,6 +168,9 @@ values. `--force` is required to replace existing tokens.
 | `FB_PAGE_TOKEN_1360698820465218` | Quran Tafheem bootstrap token |
 | `FB_PAGE_TOKEN_882471261626431` | Moral Values bootstrap token |
 | `REDIS_URL` | Local only (`redis://127.0.0.1:6379`), never pushed to Vercel |
+| `YOUTUBE_CLIENT_ID` | Local only; Google Cloud Desktop OAuth client id |
+| `YOUTUBE_CLIENT_SECRET` | Local only; Google Cloud Desktop OAuth client secret |
+| `YOUTUBE_REFRESH_TOKEN` | Local only; captured by `npm.cmd run yt:token` |
 
 Page tokens are copied into Postgres once by `cloudSetup.js`. After rotation,
 update them through `POST /api/pages/:id/token` in the UI; values are stored in
@@ -144,6 +189,10 @@ Postgres, never in `.env` or Git.
 - Generate a topic Reel and a grounded Quran ayah Reel from the new
   **Generate & publish** card. From the deployed UI the job is picked up by the
   local worker when it is online.
+- With YouTube connected locally, submit a Short with **Destination → YouTube
+  Shorts** and confirm the history row shows `YouTube Shorts`, `Short · 9:16`,
+  and a `youtube.com/shorts/...` link. Scheduled Shorts stay private until
+  `publishAt`.
 
 ## Storage layout
 
@@ -154,12 +203,14 @@ Postgres, never in `.env` or Git.
 | Publish history | `data/publish-history.jsonl` | `publish_history` table |
 | Rendered videos | `vendor/.../storage/tasks` | Vercel Blob + `videos` table |
 | On-demand publish | local Redis job | `manual_triggers` table + local worker |
+| YouTube credentials | local `.env` only | not stored or deployed |
 | Queue | local Redis | not deployed on the free path |
 
 ## Notes
 
-- `npm.cmd test` runs all seven smoke suites (Windows PowerShell; plain `npm`
-  may be blocked by execution policy).
+- `npm.cmd test` runs all eight smoke suites (Windows PowerShell; plain `npm`
+  may be blocked by execution policy). The YouTube suite mocks Google, so no
+  live account or quota is consumed.
 - The renderer is CPU-only by default and takes roughly 11 minutes per video;
   worker concurrency is 1 to keep memory usage predictable.
 - GitHub may warn about two MPT font files slightly over 50 MB. The push still

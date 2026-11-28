@@ -100,6 +100,7 @@ const { server } = createPublishUiServer({
       attemptsTotal: job.opts?.attempts ?? null,
       failedReason: job.failedReason || null,
       result: job.returnvalue || null,
+      platform: data.platform || 'facebook',
       pageId: data.pageId || null,
       pageName: data.pageName || null,
       postType: data.postType || null,

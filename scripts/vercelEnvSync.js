@@ -4,8 +4,9 @@
  * Push local configuration into the linked Vercel project without printing
  * secret values. Reads .env (app secrets) and .env.local (Vercel-injected
  * storage values), then calls `vercel env add` with values supplied via stdin.
- * Local-only keys (REDIS_URL, MPT_START_API, local ports) are never pushed:
- * this path keeps rendering on the local machine and deploys no daemons.
+ * Local-only keys (REDIS_URL, MPT_START_API, local ports, YouTube OAuth
+ * credentials) are never pushed: this path keeps rendering on the local
+ * machine and deploys no daemons.
  *
  * Usage:
  *   node scripts/vercelEnvSync.js --dry-run
@@ -32,8 +33,16 @@ const STORAGE_CANDIDATES = {
   BLOB_READ_WRITE_TOKEN: ['BLOB_READ_WRITE_TOKEN', 'VERCEL_BLOB_READ_WRITE_TOKEN'],
 };
 // Values that are meaningful only on this Windows machine. TZ is reserved by
-// Vercel and is already set in Dockerfile.web.
-const EXCLUDE_KEYS = new Set(['REDIS_URL', 'MPT_TASKS_DIR', 'TZ']);
+// Vercel and is already set in Dockerfile.web. YouTube OAuth credentials are
+// local-only by design; the deployed UI never touches the YouTube API.
+const EXCLUDE_KEYS = new Set([
+  'REDIS_URL',
+  'MPT_TASKS_DIR',
+  'TZ',
+  'YOUTUBE_CLIENT_ID',
+  'YOUTUBE_CLIENT_SECRET',
+  'YOUTUBE_REFRESH_TOKEN',
+]);
 // Cloud values that must win even if local .env has a different value.
 const FORCE_CLOUD_DEFAULTS = new Set([
   'PUBLISH_UI_HOST',

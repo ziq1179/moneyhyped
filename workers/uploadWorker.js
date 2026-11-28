@@ -2,18 +2,20 @@
 
 /**
  * BullMQ worker: renders a video with MoneyPrinterTurbo, then publishes it to
- * a Facebook page via the 3-phase chunked upload protocol.
+ * Facebook (chunked Graph upload) or YouTube Shorts (resumable Data API upload).
  *
  * Job payload:
  *   {
+ *     platform:        "facebook" | "youtube" (optional, default "facebook")
  *     topic:           string  (required unless filePath) subject fed to MPT
  *     filePath:        string  (optional) publish this MP4 and skip rendering
  *     taskId:          string  (optional) MPT task id, recorded in history
- *     pageId:          string  (required) target Facebook page id
- *     pageAccessToken: string  (required) page access token
- *     postType:        "reel" | "video" (required) — both render 9:16; affects FB endpoint
- *     title:           string  (optional) FB post title
- *     description:     string  (optional) FB post description/caption
+ *     pageId:          string  (required on Facebook) target page id
+ *     pageAccessToken: string  (required on Facebook) page access token
+ *     postType:        "reel" | "video" | "text" (Facebook) or
+ *                      "shorts" (YouTube) — required
+ *     title:           string  (optional) post title
+ *     description:     string  (optional) post description/caption
  *     pageName:        string  (optional) human page name for history
  *     scheduledPublishTime: number|string (optional) unix seconds or ISO date;
  *                          10 minutes to 29 days in the future
@@ -26,13 +28,19 @@
  *   }
  *
  * Flow:
- *   Video Generation Started -> Video Rendered -> FB Chunked Upload Started
- *   -> FB Post Published
+ *   Facebook: Video Generation Started -> Video Rendered -> FB Chunked Upload
+ *             Started -> FB Post Published
+ *   YouTube:  Video Generation Started -> Video Rendered -> YT Short Upload
+ *             Started -> YT Short Published/Scheduled
+ *
+ * YouTube is manual-only: it needs no page id/token and never runs in an
+ * autopilot. Credentials come from YOUTUBE_* env vars on this machine.
  *
  * Retry policy: jobs are enqueued with exponential backoff (see
  * enqueueUploadJob). The processor rethrows normal errors so BullMQ retries
  * them, but throws UnrecoverableError for faults a retry can never fix:
- * invalid payloads and Facebook auth/permission/validation errors.
+ * invalid payloads, Facebook auth/permission/validation errors, and permanent
+ * YouTube errors (bad credentials, quota exhausted, invalid metadata).
  *
  * Environment:
  *   REDIS_URL            Redis connection (default: redis://127.0.0.1:6379)
@@ -45,6 +53,8 @@
  *   MPT_POLL_MAX_ATTEMPTS  max polls before timeout (default: 180 = 30 min)
  *   FB_GRAPH_URL / FB_GRAPH_VERSION / FB_CHUNK_SIZE_BYTES / FB_TIMEOUT_MS
  *                        see lib/facebookUploader.js
+ *   YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REFRESH_TOKEN
+ *                        see lib/youtubeUploader.js
  */
 
 const path = require('path');
@@ -61,6 +71,11 @@ const {
   FacebookUploadError,
 } = require('../lib/facebookUploader');
 const { publishTextToFacebook } = require('../lib/facebookTextPublisher');
+const {
+  uploadVideoToYouTube,
+  YouTubeUploadError,
+} = require('../lib/youtubeUploader');
+const { normalizePlatform } = require('../lib/platform');
 const { createPublishHistory } = require('../lib/publishHistory');
 
 const QUEUE_NAME = process.env.UPLOAD_QUEUE_NAME || 'video-upload';
@@ -101,29 +116,49 @@ function isPermanentFacebookFailure(error) {
   );
 }
 
+/** Permanent YouTube faults cannot be fixed by retrying the same job. */
+function isPermanentYouTubeFailure(error) {
+  return error instanceof YouTubeUploadError && error.retryable === false;
+}
+
 /** Wrap permanent failures in UnrecoverableError so BullMQ skips the retry. */
 function toUnrecoverableIfPermanent(error) {
-  if (isPermanentFacebookFailure(error)) {
+  if (isPermanentFacebookFailure(error) || isPermanentYouTubeFailure(error)) {
     return new UnrecoverableError(error.message);
   }
   return error;
 }
 
 /**
- * Validate the job payload and normalize postType.
+ * Validate the job payload and normalize platform/postType.
  *
  * A job either renders first (needs `topic`), publishes an existing MP4
- * (needs `filePath`), or publishes a text-only post (postType "text", needs
- * `message`/`description`). No video work happens for text posts.
+ * (needs `filePath`), or publishes a Facebook text-only post (postType "text",
+ * needs `message`/`description`). YouTube jobs need no page id/token and only
+ * accept postType "shorts".
  *
- * @returns {{topic, filePath, message, taskId, pageId, pageAccessToken,
+ * @returns {{platform, topic, filePath, message, taskId, pageId, pageAccessToken,
  *            postType, title, description, pageName, scheduledPublishTime}}
  * @throws {UnrecoverableError} when required fields are missing/invalid.
  */
 function validateJobPayload(data) {
   const payload = data || {};
+
+  let platform;
+  try {
+    platform = normalizePlatform(payload.platform);
+  } catch (error) {
+    throw new UnrecoverableError(error.message);
+  }
+
   const normalizedType = String(payload.postType || '').trim().toLowerCase();
-  if (!['reel', 'video', 'text'].includes(normalizedType)) {
+  if (platform === 'youtube') {
+    if (normalizedType !== 'shorts') {
+      throw new UnrecoverableError(
+        `YouTube jobs require postType "shorts" (got "${payload.postType}")`
+      );
+    }
+  } else if (!['reel', 'video', 'text'].includes(normalizedType)) {
     throw new UnrecoverableError(
       `postType must be "reel", "video" or "text" (got "${payload.postType}")`
     );
@@ -139,13 +174,14 @@ function validateJobPayload(data) {
         ? String(payload.description)
         : null;
 
-  const requiredFields =
-    normalizedType === 'text'
+  const fields = platform === 'youtube'
+    ? (filePath ? ['postType'] : ['topic', 'postType'])
+    : normalizedType === 'text'
       ? ['pageId', 'pageAccessToken', 'postType']
       : filePath
         ? ['pageId', 'pageAccessToken', 'postType']
         : ['topic', 'pageId', 'pageAccessToken', 'postType'];
-  const missing = requiredFields.filter(
+  const missing = fields.filter(
     (field) =>
       payload[field] === undefined ||
       payload[field] === null ||
@@ -164,17 +200,22 @@ function validateJobPayload(data) {
     payload.scheduledPublishTime !== null &&
     String(payload.scheduledPublishTime).trim() !== ''
   ) {
-    // Throws FacebookUploadError with a human message when out of range.
-    scheduledPublishTime = normalizeScheduledPublishTime(payload.scheduledPublishTime);
+    // Throws a permanent error with a human message when out of range.
+    try {
+      scheduledPublishTime = normalizeScheduledPublishTime(payload.scheduledPublishTime);
+    } catch (error) {
+      throw toUnrecoverableIfPermanent(error);
+    }
   }
 
   return {
+    platform,
     topic: payload.topic ? String(payload.topic).trim() : null,
     filePath,
     message,
     taskId: payload.taskId ? String(payload.taskId) : null,
-    pageId: String(payload.pageId).trim(),
-    pageAccessToken: String(payload.pageAccessToken),
+    pageId: payload.pageId ? String(payload.pageId).trim() : null,
+    pageAccessToken: payload.pageAccessToken ? String(payload.pageAccessToken) : null,
     postType: normalizedType,
     title: payload.title ? String(payload.title) : undefined,
     description: payload.description ? String(payload.description) : undefined,
@@ -191,6 +232,7 @@ function validateJobPayload(data) {
  */
 async function processUploadJob(job, context = {}) {
   const {
+    platform,
     topic,
     filePath: existingFile,
     taskId: payloadTaskId,
@@ -229,6 +271,7 @@ async function processUploadJob(job, context = {}) {
         `(job ${job.id}, text post ${textResult.postId || 'no id'})`
     );
     const result = {
+      platform,
       taskId: payloadTaskId || null,
       videoFilePath: null,
       videoId: textResult.postId,
@@ -244,6 +287,7 @@ async function processUploadJob(job, context = {}) {
         await context.history.append({
           jobId: String(job.id),
           status: result.status,
+          platform,
           pageId,
           pageName: pageName || null,
           postType: 'text',
@@ -337,36 +381,63 @@ async function processUploadJob(job, context = {}) {
     }
   }
 
-  // ---- Step 3: Facebook chunked upload ----
-  log(
-    `FB Chunked Upload Started (job ${job.id}, postType ${postType}, page ${pageId}` +
-      `${scheduledPublishTime ? `, scheduled ${new Date(scheduledPublishTime * 1000).toISOString()}` : ''})`
-  );
+  // ---- Step 3: publish to the selected destination ----
+  const scheduleLabel = scheduledPublishTime
+    ? `, scheduled ${new Date(scheduledPublishTime * 1000).toISOString()}`
+    : '';
   let publishResult;
-  try {
-    publishResult = await uploadVideoToFacebook({
-      filePath: videoFilePath,
-      pageId,
-      pageAccessToken,
-      postType,
-      title,
-      description,
-      scheduledPublishTime,
-    });
-  } catch (error) {
-    throw toUnrecoverableIfPermanent(error);
+  if (platform === 'youtube') {
+    log(`YT Short Upload Started (job ${job.id}${scheduleLabel})`);
+    try {
+      publishResult = await uploadVideoToYouTube({
+        filePath: videoFilePath,
+        title,
+        description,
+        scheduledPublishTime,
+        accessToken: context.youtube && context.youtube.accessToken,
+        httpClient: context.youtube && context.youtube.httpClient,
+      });
+    } catch (error) {
+      throw toUnrecoverableIfPermanent(error);
+    }
+  } else {
+    log(
+      `FB Chunked Upload Started (job ${job.id}, postType ${postType}, page ${pageId}` +
+        `${scheduleLabel})`
+    );
+    try {
+      publishResult = await uploadVideoToFacebook({
+        filePath: videoFilePath,
+        pageId,
+        pageAccessToken,
+        postType,
+        title,
+        description,
+        scheduledPublishTime,
+      });
+    } catch (error) {
+      throw toUnrecoverableIfPermanent(error);
+    }
   }
 
   // ---- Step 4: done ----
   const scheduled = Boolean(publishResult.scheduledPublishTime);
-  log(
-    `${scheduled ? 'FB Post Scheduled' : 'FB Post Published'} ` +
-      `(job ${job.id}, video id ${publishResult.videoId})`
-  );
+  if (platform === 'youtube') {
+    log(
+      `${scheduled ? 'YT Short Scheduled' : 'YT Short Published'} ` +
+        `(job ${job.id}, video id ${publishResult.videoId})`
+    );
+  } else {
+    log(
+      `${scheduled ? 'FB Post Scheduled' : 'FB Post Published'} ` +
+        `(job ${job.id}, video id ${publishResult.videoId})`
+    );
+  }
 
   if (artifacts) await artifacts.release(videoFilePath);
 
   const result = {
+    platform,
     taskId,
     videoFilePath,
     videoUrl: videoArtifact ? videoArtifact.url : null,
@@ -376,14 +447,18 @@ async function processUploadJob(job, context = {}) {
     scheduledPublishTime: publishResult.scheduledPublishTime || null,
     status: scheduled ? 'scheduled' : 'published',
   };
+  if (platform === 'youtube') {
+    result.privacyStatus = publishResult.privacyStatus;
+  }
 
   if (context.history) {
     try {
       await context.history.append({
         jobId: String(job.id),
         status: result.status,
-        pageId,
-        pageName: pageName || null,
+        platform,
+        pageId: platform === 'youtube' ? null : pageId,
+        pageName: platform === 'youtube' ? 'YouTube Shorts' : (pageName || null),
         postType,
         title: title || null,
         description: description || null,
@@ -405,15 +480,17 @@ async function processUploadJob(job, context = {}) {
 
 /**
  * Start the worker against Redis. Call this once from your process entrypoint.
- * @param {{history?: {append: Function}}} [options]
+ * @param {{history?: {append: Function}, artifacts?: object,
+ *          youtube?: {accessToken?: string, httpClient?: object}}} [options]
  * @returns {import('bullmq').Worker}
  */
 function createUploadWorker(options = {}) {
   const history = options.history || createPublishHistory({});
   const artifacts = options.artifacts || null;
+  const youtube = options.youtube || null;
   const worker = new Worker(
     QUEUE_NAME,
-    (job) => processUploadJob(job, { history, artifacts }),
+    (job) => processUploadJob(job, { history, artifacts, youtube }),
     {
       connection: getConnectionOptions(),
       concurrency: Math.max(1, Number(process.env.UPLOAD_CONCURRENCY) || 1),
@@ -429,11 +506,15 @@ function createUploadWorker(options = {}) {
     if (!willRetry && history) {
       const data = (job && job.data) || {};
       try {
+        const platform = data.platform || 'facebook';
         await history.append({
           jobId: job ? String(job.id) : null,
           status: 'failed',
-          pageId: data.pageId || null,
-          pageName: data.pageName || null,
+          platform,
+          pageId: platform === 'youtube' ? null : (data.pageId || null),
+          pageName: platform === 'youtube'
+            ? 'YouTube Shorts'
+            : (data.pageName || null),
           postType: data.postType || null,
           title: data.title || null,
           description: data.description || null,
@@ -441,6 +522,7 @@ function createUploadWorker(options = {}) {
           fileName: data.filePath ? path.basename(data.filePath) : null,
           error: err.message || String(err),
           fbErrorCode: err.fbErrorCode ?? null,
+          errorCode: err.code ?? null,
           attempts: job?.attemptsMade ?? null,
         });
       } catch (error) {
@@ -488,5 +570,7 @@ module.exports = {
   enqueueUploadJob,
   // shared with api/* serverless functions (not used by the worker itself)
   validateJobPayload,
+  isPermanentFacebookFailure,
+  isPermanentYouTubeFailure,
   getConnectionOptions,
 };

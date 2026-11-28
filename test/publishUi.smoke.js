@@ -6,8 +6,9 @@
  *   - video library: scanning task dirs, newest-first, path safety
  *   - publish history: append/read ordering
  *   - HTTP API: pages, videos, preview (Range), publish validation,
- *     generate + publish (topic and Quran), scheduling window, job status,
- *     history, queue, triggers, token connect, statics
+ *     generate + publish (topic and Quran), YouTube Shorts platform payloads,
+ *     scheduling window, job status, history, queue, triggers, token connect,
+ *     statics
  *
  * Run: node test/publishUi.smoke.js
  */
@@ -187,10 +188,12 @@ async function run() {
       calls.enqueue.push(payload);
       return { id: `job-${calls.enqueue.length}` };
     },
-    buildGeneratePayload: async ({ mode, topic, ayah, title, description }) => {
+    buildGeneratePayload: async ({ mode, topic, ayah, title, description, platform }) => {
+      const youtube = platform === 'youtube';
       if (mode === 'quran') {
         return {
-          postType: 'reel',
+          platform,
+          postType: youtube ? 'shorts' : 'reel',
           topic: `سورۃ فصلت: آیت ${ayah}`,
           title: `سورۃ فصلت: آیت ${ayah}`,
           description: 'curated Urdu translation',
@@ -200,7 +203,8 @@ async function run() {
         };
       }
       return {
-        postType: 'reel',
+        platform,
+        postType: youtube ? 'shorts' : 'reel',
         topic: String(topic || '').trim(),
         title: String(title || topic).trim(),
         description: String(description || topic).trim(),
@@ -242,6 +246,7 @@ async function run() {
     const appSource = await response.text();
     assert.ok(appSource.includes('Video · 9:16'));
     assert.ok(!appSource.includes('Video · 16:9'));
+    assert.ok(appSource.includes('YouTube Shorts'), 'destination control must be present');
     const cssSource = fs.readFileSync(path.join(PUBLIC_DIR, 'styles.css'), 'utf8');
     assert.ok(cssSource.includes('aspect-ratio: 9 / 16'));
     assert.ok(
@@ -404,6 +409,77 @@ async function run() {
     assert.strictEqual(result.status, 400);
     assert.strictEqual(calls.enqueue.length, 4, 'invalid generation must not enqueue');
     console.log('ok  - http: generate validation (mode, topic)');
+
+    // publish existing video to YouTube Shorts (no Facebook page credentials)
+    result = await jsonRequest('/api/publish', {
+      method: 'POST',
+      body: JSON.stringify({
+        taskId: 'task-old',
+        platform: 'youtube',
+        postType: 'shorts',
+        title: 'Short title',
+        description: 'Short caption',
+      }),
+    });
+    assert.strictEqual(result.status, 202);
+    assert.strictEqual(result.body.platform, 'youtube');
+    assert.strictEqual(result.body.postType, 'shorts');
+    assert.strictEqual(result.body.page, null);
+    assert.strictEqual(calls.enqueue.length, 5);
+    const youtubeSent = calls.enqueue[4];
+    assert.strictEqual(youtubeSent.platform, 'youtube');
+    assert.strictEqual(youtubeSent.postType, 'shorts');
+    assert.strictEqual(youtubeSent.filePath, path.join(tasksDir, 'task-old', 'final-1.mp4'));
+    assert.strictEqual(youtubeSent.title, 'Short title');
+    assert.strictEqual(youtubeSent.description, 'Short caption');
+    assert.ok(!Object.prototype.hasOwnProperty.call(youtubeSent, 'pageId'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(youtubeSent, 'pageAccessToken'));
+    console.log('ok  - http: YouTube publish enqueues shorts without a page token');
+
+    result = await jsonRequest('/api/publish', {
+      method: 'POST',
+      body: JSON.stringify({ taskId: 'task-old', platform: 'youtube', postType: 'reel' }),
+    });
+    assert.strictEqual(result.status, 400);
+    result = await jsonRequest('/api/publish', {
+      method: 'POST',
+      body: JSON.stringify({ taskId: 'task-old', platform: 'tiktok', postType: 'shorts' }),
+    });
+    assert.strictEqual(result.status, 400);
+    assert.strictEqual(calls.enqueue.length, 5, 'invalid destinations must not enqueue');
+    console.log('ok  - http: YouTube accepts only shorts; unknown platforms rejected');
+
+    // generate + publish a Short from a topic
+    result = await jsonRequest('/api/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        mode: 'topic',
+        platform: 'youtube',
+        topic: 'Ocean animals that glow',
+      }),
+    });
+    assert.strictEqual(result.status, 202);
+    assert.strictEqual(result.body.platform, 'youtube');
+    assert.strictEqual(result.body.postType, 'shorts');
+    assert.strictEqual(calls.enqueue.length, 6);
+    const generatedShort = calls.enqueue[5];
+    assert.strictEqual(generatedShort.platform, 'youtube');
+    assert.strictEqual(generatedShort.postType, 'shorts');
+    assert.ok(!Object.prototype.hasOwnProperty.call(generatedShort, 'pageAccessToken'));
+
+    // generate + publish a grounded Quran Short
+    result = await jsonRequest('/api/generate', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'quran', platform: 'youtube', ayah: 23 }),
+    });
+    assert.strictEqual(result.status, 202);
+    assert.strictEqual(calls.enqueue.length, 7);
+    const quranShort = calls.enqueue[6];
+    assert.strictEqual(quranShort.platform, 'youtube');
+    assert.strictEqual(quranShort.postType, 'shorts');
+    assert.strictEqual(quranShort.taskId, 'fussilat-41:23');
+    assert.strictEqual(quranShort.grounded, true);
+    console.log('ok  - http: generate Shorts from topic and grounded Quran ayah');
 
     // jobs
     result = await jsonRequest('/api/jobs/job-1');

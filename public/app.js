@@ -9,8 +9,10 @@ const state = {
   videos: [],
   pageId: null,
   taskId: null,
+  platform: 'facebook',
   postType: 'reel',
   when: 'now',
+  generatePlatform: 'facebook',
   generateMode: 'topic',
   generateWhen: 'now',
   jobId: null,
@@ -249,6 +251,23 @@ function setPostType(type) {
   updateSummary();
 }
 
+function updatePageCardDim() {
+  // The page selector is shared by both composers; dim it only when neither
+  // composer needs a Facebook page.
+  const usingYoutube = state.platform === 'youtube' && state.generatePlatform === 'youtube';
+  $('#pages-card').classList.toggle('dimmed', usingYoutube);
+}
+
+function setPlatform(platform) {
+  state.platform = platform === 'youtube' ? 'youtube' : 'facebook';
+  document.querySelectorAll('#post-platform button').forEach((button) => {
+    button.classList.toggle('active', button.dataset.platform === state.platform);
+  });
+  $('#format-field').classList.toggle('hidden', state.platform === 'youtube');
+  updatePageCardDim();
+  updateSummary();
+}
+
 function setWhen(when) {
   state.when = when === 'schedule' ? 'schedule' : 'now';
   document.querySelectorAll('#when-toggle button').forEach((button) => {
@@ -278,16 +297,20 @@ function updateAspectWarning() {
 function updateSummary() {
   const page = state.pages.find((candidate) => candidate.id === state.pageId);
   const video = currentVideo();
+  const youtube = state.platform === 'youtube';
 
-  $('#sum-page').textContent = page ? page.name : '—';
+  $('#sum-page').textContent = youtube ? 'YouTube Shorts' : (page ? page.name : '—');
   $('#sum-video').textContent = video ? video.title : '—';
-  $('#sum-format').textContent = state.postType === 'reel' ? 'Reel · 9:16' : 'Video · 9:16';
+  $('#sum-format').textContent = youtube
+    ? 'Short · 9:16'
+    : (state.postType === 'reel' ? 'Reel · 9:16' : 'Video · 9:16');
   $('#sum-when').textContent =
     state.when === 'schedule' && $('#schedule-input').value
       ? formatWhen(new Date($('#schedule-input').value).toISOString())
-      : 'Publish now';
+      : (youtube && state.when === 'schedule' ? 'Private until publish time' : 'Publish now');
 
-  const ready = Boolean(page && page.hasToken && video) && !state.publishing;
+  const destinationReady = youtube || Boolean(page && page.hasToken);
+  const ready = destinationReady && Boolean(video) && !state.publishing;
   const button = $('#publish-btn');
   button.disabled = !ready;
   button.querySelector('.btn-label').textContent =
@@ -331,6 +354,15 @@ function showStatus() {
 
 /* ── generate + publish ───────────────────────────────────────────────────── */
 
+function setGeneratePlatform(platform) {
+  state.generatePlatform = platform === 'youtube' ? 'youtube' : 'facebook';
+  document.querySelectorAll('#generate-platform button').forEach((button) => {
+    button.classList.toggle('active', button.dataset.platform === state.generatePlatform);
+  });
+  updatePageCardDim();
+  updateGenerateButton();
+}
+
 function setGenerateMode(mode) {
   state.generateMode = mode === 'quran' ? 'quran' : 'topic';
   document.querySelectorAll('#generate-mode button').forEach((button) => {
@@ -359,27 +391,32 @@ function updateGenerateButton() {
   const button = $('#generate-btn');
   if (!button) return;
   const page = state.pages.find((candidate) => candidate.id === state.pageId);
-  button.disabled = !page || !page.hasToken || state.generating;
+  const youtube = state.generatePlatform === 'youtube';
+  button.disabled = (!youtube && (!page || !page.hasToken)) || state.generating;
   button.querySelector('.btn-label').textContent =
     state.generateWhen === 'schedule' ? 'Generate & schedule' : 'Generate & publish';
-  $('#gen-page-name').textContent = page ? page.name : '—';
+  $('#gen-page-name').textContent = youtube ? 'YouTube Shorts' : (page ? page.name : '—');
 }
 
 async function generateReel() {
+  const youtube = state.generatePlatform === 'youtube';
   const page = state.pages.find((candidate) => candidate.id === state.pageId);
-  if (!page || !page.hasToken) return showError('Connect a Facebook page first.');
+  if (!youtube && (!page || !page.hasToken)) {
+    return showError('Connect a Facebook page first.');
+  }
   if (state.generateWhen === 'schedule' && !$('#generate-schedule-input').value) {
     return showError('Pick a date and time for the scheduled Reel.');
   }
 
   const body = {
     mode: state.generateMode,
-    pageId: page.id,
+    platform: state.generatePlatform,
     scheduleAt:
       state.generateWhen === 'schedule'
         ? new Date($('#generate-schedule-input').value).toISOString()
         : undefined,
   };
+  if (!youtube) body.pageId = page.id;
   if (state.generateMode === 'quran') {
     body.ayah = Number($('#gen-ayah-input').value);
   } else {
@@ -392,7 +429,9 @@ async function generateReel() {
   updateGenerateButton();
   $('#generate-btn').querySelector('.spinner').classList.remove('hidden');
   $('#generate-error').classList.add('hidden');
-  document.querySelector('#steps li[data-step="upload"]').textContent = 'Rendering & uploading';
+  document.querySelector('#steps li[data-step="upload"]').textContent = youtube
+    ? 'Rendering & uploading to YouTube'
+    : 'Rendering & uploading to Facebook';
   showStatus();
   setSteps({ active: 'queued' });
   $('#status-line').textContent = 'Render job queued — MoneyPrinterTurbo will start shortly…';
@@ -425,9 +464,10 @@ async function generateReel() {
 }
 
 async function publish() {
+  const youtube = state.platform === 'youtube';
   const page = state.pages.find((candidate) => candidate.id === state.pageId);
   const video = currentVideo();
-  if (!page || !video) return;
+  if (!video || (!youtube && (!page || !page.hasToken))) return;
 
   if (state.when === 'schedule' && !$('#schedule-input').value) {
     return showError('Pick a date and time for the scheduled post.');
@@ -436,7 +476,9 @@ async function publish() {
   state.publishing = true;
   $('#publish-btn').disabled = true;
   $('#publish-btn').querySelector('.spinner').classList.remove('hidden');
-  document.querySelector('#steps li[data-step="upload"]').textContent = 'Uploading to Facebook';
+  document.querySelector('#steps li[data-step="upload"]').textContent = youtube
+    ? 'Uploading to YouTube'
+    : 'Uploading to Facebook';
   showStatus();
   setSteps({ active: 'queued' });
   $('#status-line').textContent = 'Sending the job to the queue…';
@@ -444,15 +486,16 @@ async function publish() {
 
   const body = {
     taskId: video.taskId,
-    pageId: page.id,
-    postType: state.postType,
-    title: $('#title-input').value.trim() || undefined,
+    platform: state.platform,
+    postType: youtube ? 'shorts' : state.postType,
+    title: $('#title-input').value.trim() || video.title || undefined,
     description: $('#caption-input').value.trim() || undefined,
     scheduleAt:
       state.when === 'schedule'
         ? new Date($('#schedule-input').value).toISOString()
         : undefined,
   };
+  if (!youtube) body.pageId = page.id;
 
   try {
     const result = await api('/api/publish', {
@@ -488,16 +531,20 @@ async function pollJob(jobId) {
     if (stateName === 'completed') {
       setSteps({ active: 'done', complete: true });
       const result = job.result || {};
+      const isYoutube = (job.platform || result.platform) === 'youtube';
+      const noun = isYoutube ? 'Short' : 'video';
       $('#status-line').textContent = result.scheduledPublishTime
-        ? `Scheduled · video ${result.videoId || '—'}`
-        : `Published · video ${result.videoId || '—'}`;
+        ? `Scheduled · ${noun} ${result.videoId || '—'}`
+        : `Published · ${noun} ${result.videoId || '—'}`;
       if (result.permalink) {
         const link = $('#post-link');
         link.href = result.permalink;
-        link.textContent = 'Open the post ↗';
+        link.textContent = isYoutube ? 'Open the Short ↗' : 'Open the post ↗';
         link.classList.remove('hidden');
       }
-      toast(result.scheduledPublishTime ? 'Post scheduled' : 'Post published');
+      toast(result.scheduledPublishTime
+        ? (isYoutube ? 'Short scheduled (private until then)' : 'Post scheduled')
+        : (isYoutube ? 'Short published' : 'Post published'));
       finishPublish();
       loadHistory();
       loadQueue();
@@ -516,9 +563,10 @@ async function pollJob(jobId) {
 
     if (stateName === 'active') {
       setSteps({ active: 'upload' });
+      const destination = job.platform === 'youtube' ? 'YouTube' : 'Facebook';
       $('#status-line').textContent = job.mode
-        ? 'Rendering and uploading… this can take 5–15 minutes.'
-        : 'Uploading to Facebook… this can take a minute.';
+        ? `Rendering and uploading to ${destination}… this can take 5–15 minutes.`
+        : `Uploading to ${destination}… this can take a minute.`;
     } else {
       setSteps({ active: 'queued' });
       $('#status-line').textContent =
@@ -571,6 +619,7 @@ function renderHistory(entries) {
 
   for (const entry of entries) {
     const status = entry.status || 'published';
+    const youtube = entry.platform === 'youtube';
     const postId = entry.postId || entry.videoId || '—';
     const details = [];
 
@@ -603,8 +652,12 @@ function renderHistory(entries) {
     body.append(
       el('tr', {}, [
         el('td', { class: 'when', text: formatWhen(entry.at) }),
-        el('td', { text: entry.pageName || entry.pageId || '—' }),
-        el('td', { text: entry.postType === 'video' ? 'Video · 9:16' : 'Reel · 9:16' }),
+        el('td', { text: youtube ? 'YouTube Shorts' : (entry.pageName || entry.pageId || '—') }),
+        el('td', {
+          text: youtube
+            ? 'Short · 9:16'
+            : (entry.postType === 'video' ? 'Video · 9:16' : 'Reel · 9:16'),
+        }),
         el('td', { text: postId }),
         el('td', {}, [el('span', { class: `status-pill ${status}`, text: status })]),
         el('td', { class: 'details' }, details.length ? details : '—'),
@@ -903,6 +956,9 @@ function wireEvents() {
   $('#publish-btn').addEventListener('click', publish);
   $('#generate-btn').addEventListener('click', generateReel);
 
+  document.querySelectorAll('#generate-platform button').forEach((button) => {
+    button.addEventListener('click', () => setGeneratePlatform(button.dataset.platform));
+  });
   document.querySelectorAll('#generate-mode button').forEach((button) => {
     button.addEventListener('click', () => setGenerateMode(button.dataset.mode));
   });
@@ -913,6 +969,9 @@ function wireEvents() {
   $('#gen-ayah-input').addEventListener('input', updateGenerateButton);
   $('#generate-schedule-input').addEventListener('input', updateGenerateButton);
 
+  document.querySelectorAll('#post-platform button').forEach((button) => {
+    button.addEventListener('click', () => setPlatform(button.dataset.platform));
+  });
   document.querySelectorAll('#post-type button').forEach((button) => {
     button.addEventListener('click', () => setPostType(button.dataset.type));
   });
@@ -939,8 +998,10 @@ async function init() {
   $('#schedule-input').value = defaultScheduleValue();
   $('#generate-schedule-input').value = defaultGenerateScheduleValue();
   wireEvents();
+  setPlatform('facebook');
   setPostType('reel');
   setWhen('now');
+  setGeneratePlatform('facebook');
   setGenerateMode('topic');
   setGenerateWhen('now');
   updateCounter();

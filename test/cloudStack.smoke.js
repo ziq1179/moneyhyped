@@ -7,6 +7,7 @@
  *   - cloud page registry / video library
  *   - on-demand topic and grounded Quran Reel payloads
  *   - artifact localization from an HTTP URL
+ *   - YouTube credentials excluded from Vercel env sync
  *
  * Run: node test/cloudStack.smoke.js
  */
@@ -196,6 +197,16 @@ async function run() {
   assert.ok(generated.includes('api_key = "mpt-test-key"'));
   assert.ok(generated.includes('listen_port = 8090'));
   console.log('ok  - MPT config.toml is generated from env secrets');
+
+  // ---------- YouTube credentials must stay off Vercel ----------
+  const envSyncPath = path.resolve(__dirname, '..', 'scripts', 'vercelEnvSync.js');
+  const envSyncSource = fs.readFileSync(envSyncPath, 'utf8');
+  const excludeMatch = /const EXCLUDE_KEYS = new Set\(\[([\s\S]*?)\]\);/.exec(envSyncSource);
+  assert.ok(excludeMatch, 'vercelEnvSync must define EXCLUDE_KEYS');
+  for (const key of ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET', 'YOUTUBE_REFRESH_TOKEN']) {
+    assert.ok(excludeMatch[1].includes(`'${key}'`), `${key} must never be pushed to Vercel`);
+  }
+  console.log('ok  - env sync skips all local-only YouTube credentials');
 
   // ---------- Postgres store via mock pool ----------
   const pool = mockPool();

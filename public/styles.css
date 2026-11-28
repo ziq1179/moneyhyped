@@ -360,6 +360,9 @@ input:focus, textarea:focus {
 textarea { resize: vertical; min-height: 120px; line-height: 1.55; }
 input[type="datetime-local"] { color-scheme: dark; }
 
+/* Facebook pages are not used when YouTube Shorts is the destination. */
+.card.dimmed { opacity: 0.55; }
+
 .hashtags { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 14px; }
 .hashtags-label { font-size: 11px; color: #5f6880; text-transform: uppercase; letter-spacing: 0.9px; margin-right: 2px; }
 

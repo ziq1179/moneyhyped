@@ -5,7 +5,7 @@
   "description": "Node.js video automation engine with MoneyPrinterTurbo integration",
   "main": "lib/moneyPrinterClient.js",
   "scripts": {
-    "test": "node test/moneyPrinterClient.smoke.js && node test/uploadPipeline.smoke.js && node test/getPageToken.smoke.js && node test/publishUi.smoke.js && node test/autopilot.smoke.js && node test/quranAutopilot.smoke.js && node test/cloudStack.smoke.js",
+    "test": "node test/moneyPrinterClient.smoke.js && node test/uploadPipeline.smoke.js && node test/youtubeUploader.smoke.js && node test/getPageToken.smoke.js && node test/publishUi.smoke.js && node test/autopilot.smoke.js && node test/quranAutopilot.smoke.js && node test/cloudStack.smoke.js",
     "start:worker": "node scripts/worker.js",
     "cloud:setup": "node scripts/cloudSetup.js",
     "cloud:env:sync": "node scripts/vercelEnvSync.js",
@@ -24,6 +24,7 @@
     "quran:autopilot:dry": "node scripts/quranAutopilot.js --once --dry-run",
     "quran:render": "node scripts/renderQuranAyah.js",
     "fb:token": "node scripts/getPageToken.js",
+    "yt:token": "node scripts/getYouTubeToken.js",
     "start:api": "vercel dev"
   },
   "dependencies": {

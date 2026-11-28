@@ -84,6 +84,16 @@
           </div>
         </div>
 
+        <div class="row">
+          <div class="field grow">
+            <span class="field-label">Destination</span>
+            <div class="segmented" id="generate-platform" role="group" aria-label="Publish destination">
+              <button type="button" data-platform="facebook" class="active">Facebook</button>
+              <button type="button" data-platform="youtube">YouTube Shorts</button>
+            </div>
+          </div>
+        </div>
+
         <div class="segmented" id="generate-mode" role="group" aria-label="Reel type">
           <button type="button" data-mode="topic" class="active">Topic Reel</button>
           <button type="button" data-mode="quran">Quran Ayah Reel</button>
@@ -119,7 +129,7 @@
           filled automatically — nothing religious is invented.
         </p>
 
-        <p class="muted" id="gen-page-hint">Publishing to <strong id="gen-page-name">—</strong></p>
+        <p class="muted" id="gen-page-hint">Posting to <strong id="gen-page-name">—</strong></p>
 
         <div class="row">
           <div class="field grow">
@@ -185,6 +195,16 @@
 
         <div class="row">
           <div class="field grow">
+            <span class="field-label">Destination</span>
+            <div class="segmented" id="post-platform" role="group" aria-label="Publish destination">
+              <button type="button" data-platform="facebook" class="active">Facebook</button>
+              <button type="button" data-platform="youtube">YouTube Shorts</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field grow" id="format-field">
             <span class="field-label">Format</span>
             <div class="segmented" id="post-type" role="group" aria-label="Post format">
               <button type="button" data-type="reel" class="active">Reel · 9:16</button>
@@ -215,12 +235,12 @@
           <span class="step">4</span>
           <div>
             <h2>Publish</h2>
-            <p class="muted">Reel, video or scheduled post.</p>
+            <p class="muted">Reels, Shorts, videos and scheduled posts.</p>
           </div>
         </div>
 
         <dl class="summary" id="summary">
-          <div><dt>Page</dt><dd id="sum-page">—</dd></div>
+          <div><dt>Destination</dt><dd id="sum-page">—</dd></div>
           <div><dt>Video</dt><dd id="sum-video">—</dd></div>
           <div><dt>Format</dt><dd id="sum-format">—</dd></div>
           <div><dt>Timing</dt><dd id="sum-when">—</dd></div>
@@ -260,7 +280,7 @@
         <thead>
           <tr>
             <th>When</th>
-            <th>Page</th>
+            <th>Destination</th>
             <th>Format</th>
             <th>Post</th>
             <th>Status</th>

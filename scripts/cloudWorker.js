@@ -123,18 +123,23 @@ async function main() {
 
   async function enqueueTrigger(trigger) {
     const data = trigger.payload || {};
-    if (!data.pageId) throw new Error('manual trigger is missing a pageId');
-    const page = await pages.resolve(data.pageId);
-    const job = await enqueueUploadJob(
-      {
-        ...data,
+    const platform = data.platform || 'facebook';
+    // YouTube triggers carry no page token; YouTube credentials stay on this PC.
+    if (platform === 'facebook' && !data.pageId) {
+      throw new Error('manual trigger is missing a pageId');
+    }
+
+    let payload = { ...data, platform };
+    if (platform === 'facebook') {
+      const page = await pages.resolve(data.pageId);
+      payload = {
+        ...payload,
         pageId: page.id,
         pageName: page.name,
         pageAccessToken: page.token,
-      },
-      {},
-      'publish-existing'
-    );
+      };
+    }
+    const job = await enqueueUploadJob(payload, {}, 'publish-existing');
     await store.markManualTriggerQueued(trigger.id, job.id);
     return String(job.id);
   }
