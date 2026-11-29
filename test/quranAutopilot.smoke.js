@@ -144,8 +144,13 @@ async function run() {
     enqueued.map((payload) => payload.taskId),
     ['fussilat-41:19', 'fussilat-41:20', 'fussilat-41:21']
   );
-  for (const payload of enqueued) {
+  for (const [index, payload] of enqueued.entries()) {
     assert.strictEqual(payload.postType, 'reel');
+    assert.strictEqual(
+      payload.topic,
+      FAKE_POSTS[index].topic,
+      'worker-required topic is included in the reel payload'
+    );
     assert.strictEqual(payload.pageId, '1360698820465218');
     assert.strictEqual(payload.pageAccessToken, 'EAA-test-token');
     assert.strictEqual(payload.voiceName, 'ur-PK-AsadNeural');
