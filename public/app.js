@@ -641,10 +641,12 @@ function renderHistory(entries) {
     if (status === 'failed' && entry.error) {
       details.push(el('div', { text: entry.error }));
     }
-    if (entry.scheduledPublishTime && status === 'scheduled') {
+    if (entry.scheduledPublishTime && status !== 'failed') {
+      const when = formatWhen(new Date(entry.scheduledPublishTime * 1000).toISOString());
+      const due = Number(entry.scheduledPublishTime) * 1000 <= Date.now();
       details.push(
         el('div', {
-          text: `Scheduled for ${formatWhen(new Date(entry.scheduledPublishTime * 1000).toISOString())}`,
+          text: due ? `Published at scheduled slot ${when}` : `Scheduled for ${when}`,
         })
       );
     }

@@ -490,11 +490,29 @@ async function run() {
     assert.strictEqual(result.status, 404);
     console.log('ok  - http: GET /api/jobs/:id');
 
-    // history + queue
+    // history + queue: due scheduled slots resolve to published, future stay scheduled
+    const nowSec = Math.floor(Date.now() / 1000);
+    history.append({
+      status: 'scheduled',
+      pageId: 'p1',
+      postId: 'due-post',
+      scheduledPublishTime: nowSec - 60,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    history.append({
+      status: 'scheduled',
+      pageId: 'p1',
+      postId: 'future-post',
+      scheduledPublishTime: nowSec + 3600,
+    });
+
     result = await jsonRequest('/api/history?limit=5');
     assert.strictEqual(result.status, 200);
-    assert.strictEqual(result.body.entries.length, 2);
-    assert.strictEqual(result.body.entries[0].status, 'failed');
+    assert.strictEqual(result.body.entries.length, 4);
+    assert.strictEqual(result.body.entries[0].status, 'scheduled', 'future slot stays scheduled');
+    assert.strictEqual(result.body.entries[1].status, 'published', 'due slot resolves to published');
+    assert.strictEqual(result.body.entries[1].originallyScheduled, true);
+    assert.strictEqual(result.body.entries[2].status, 'failed');
 
     result = await jsonRequest('/api/queue');
     assert.strictEqual(result.status, 200);
