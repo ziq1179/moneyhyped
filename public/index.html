@@ -13,28 +13,30 @@
 </head>
 <body>
   <div class="site-shell">
-    <header class="topbar">
-      <a class="brand" href="#top" aria-label="Moneyprinter home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 19V5l16 14V5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter" /></svg>
-        </span>
-        <span class="brand-text">
-          <strong>Local Video Bot</strong>
-          <span>Moneyprinter control room</span>
-        </span>
-      </a>
+    <div class="topbar-shell">
+      <header class="topbar">
+        <a class="brand" href="#top" aria-label="Moneyprinter home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 19V5l16 14V5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter" /></svg>
+          </span>
+          <span class="brand-text">
+            <strong>Local Video Bot</strong>
+            <span>Moneyprinter control room</span>
+          </span>
+        </a>
 
-      <nav class="topnav" aria-label="Page sections">
-        <a href="#workspace">Studio</a>
-        <a href="#autopilot-card">Autopilot</a>
-        <a href="#history">History</a>
-      </nav>
+        <nav class="topnav" aria-label="Page sections">
+          <a href="#workspace">Studio</a>
+          <a href="#autopilot-card">Autopilot</a>
+          <a href="#history">History</a>
+        </nav>
 
-      <div class="topbar-right">
-        <span class="chip" id="queue-chip" title="BullMQ queue state">queue · …</span>
-        <button class="btn ghost" id="refresh-btn" type="button">Refresh</button>
-      </div>
-    </header>
+        <div class="topbar-right">
+          <span class="chip" id="queue-chip" title="BullMQ queue state">queue · …</span>
+          <button class="btn ghost" id="refresh-btn" type="button">Refresh</button>
+        </div>
+      </header>
+    </div>
 
     <main id="top">
       <section class="hero" aria-labelledby="hero-title">

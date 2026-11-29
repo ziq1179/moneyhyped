@@ -16,6 +16,7 @@
   --red: #ff9c9c;
   --sans: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --header-h: 78px;
 }
 
 * { box-sizing: border-box; }
@@ -59,6 +60,11 @@ body::after {
 
 .site-shell { position: relative; z-index: 1; }
 
+/* Keep in-page nav targets clear of the sticky header. */
+#top, #workspace, #autopilot-card, #history {
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
 h1, h2, h3, p { margin: 0; }
 code { font-family: var(--mono); font-size: 0.88em; color: var(--yellow); }
 
@@ -74,6 +80,17 @@ code { font-family: var(--mono); font-size: 0.88em; color: var(--yellow); }
 
 /* ── top bar ─────────────────────────────────────────────────────────────── */
 
+.topbar-shell {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line-soft);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
 .topbar {
   max-width: 1600px;
   margin: 0 auto;
@@ -81,7 +98,6 @@ code { font-family: var(--mono); font-size: 0.88em; color: var(--yellow); }
   display: flex;
   align-items: center;
   gap: 26px;
-  border-bottom: 1px solid var(--line-soft);
 }
 
 .brand {
@@ -311,7 +327,7 @@ code { font-family: var(--mono); font-size: 0.88em; color: var(--yellow); }
   opacity: 0.7;
   pointer-events: none;
 }
-.card.sticky { position: sticky; top: 16px; }
+.card.sticky { position: sticky; top: calc(var(--header-h) + 16px); }
 
 .card-head {
   display: flex;
@@ -963,6 +979,7 @@ table.history td.details { color: var(--muted); max-width: 380px; word-break: br
 }
 
 @media (max-width: 560px) {
+  :root { --header-h: 126px; }
   .topbar { flex-wrap: wrap; gap: 14px; }
   .topbar-right { width: 100%; justify-content: space-between; }
   .hero h1 { font-size: clamp(40px, 13vw, 68px); }
