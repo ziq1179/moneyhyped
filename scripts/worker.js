@@ -9,9 +9,9 @@
  * Start: node scripts/worker.js
  */
 
-const { createUploadWorker, QUEUE_NAME } = require('../workers/uploadWorker');
+const { createUploadWorker, enqueueUploadJob, QUEUE_NAME } = require('../workers/uploadWorker');
 
-const worker = createUploadWorker();
+const worker = createUploadWorker({ enqueue: enqueueUploadJob });
 console.log(`[worker.js] ${QUEUE_NAME} worker started (pid ${process.pid})`);
 
 worker.on('error', (err) => {

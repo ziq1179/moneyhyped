@@ -478,8 +478,6 @@ async function processUploadJob(job, context = {}) {
     );
   }
 
-  if (artifacts) await artifacts.release(videoFilePath);
-
   const result = {
     platform,
     taskId,
@@ -494,6 +492,38 @@ async function processUploadJob(job, context = {}) {
   if (platform === 'youtube') {
     result.privacyStatus = publishResult.privacyStatus;
   }
+
+  // Optional cross-post: after a successful Facebook publish, enqueue the same
+  // rendered video as a YouTube Short. Uses a stable URL when available so temp
+  // artifact downloads can still be released safely.
+  if (
+    platform === 'facebook' &&
+    job.data.crossPostToYoutube === true &&
+    typeof context.enqueue === 'function' &&
+    process.env.YOUTUBE_CLIENT_ID &&
+    process.env.YOUTUBE_CLIENT_SECRET &&
+    process.env.YOUTUBE_REFRESH_TOKEN
+  ) {
+    const crossPostFilePath = result.videoUrl || videoFilePath;
+    try {
+      const ytJob = await context.enqueue({
+        platform: 'youtube',
+        postType: 'shorts',
+        filePath: crossPostFilePath,
+        title: title || null,
+        description: description || null,
+        scheduledPublishTime: scheduledPublishTime || null,
+        crossPostSourceJobId: String(job.id),
+        crossPostSourcePlatform: 'facebook',
+      });
+      result.crossPostedYouTubeJobId = String(ytJob.id);
+      log(`YT Cross-post Queued (source job ${job.id} -> yt job ${ytJob.id})`);
+    } catch (error) {
+      log(`could not enqueue YouTube cross-post for job ${job.id}: ${error.message}`);
+    }
+  }
+
+  if (artifacts) await artifacts.release(videoFilePath);
 
   if (context.history) {
     try {
@@ -525,16 +555,18 @@ async function processUploadJob(job, context = {}) {
 /**
  * Start the worker against Redis. Call this once from your process entrypoint.
  * @param {{history?: {append: Function}, artifacts?: object,
- *          youtube?: {accessToken?: string, httpClient?: object}}} [options]
+ *          youtube?: {accessToken?: string, httpClient?: object},
+ *          enqueue?: Function}} [options]
  * @returns {import('bullmq').Worker}
  */
 function createUploadWorker(options = {}) {
   const history = options.history || createPublishHistory({});
   const artifacts = options.artifacts || null;
   const youtube = options.youtube || {};
+  const enqueue = typeof options.enqueue === 'function' ? options.enqueue : null;
   const worker = new Worker(
     QUEUE_NAME,
-    (job) => processUploadJob(job, { history, artifacts, youtube }),
+    (job) => processUploadJob(job, { history, artifacts, youtube, enqueue }),
     {
       connection: getConnectionOptions(),
       concurrency: Math.max(1, Number(process.env.UPLOAD_CONCURRENCY) || 1),

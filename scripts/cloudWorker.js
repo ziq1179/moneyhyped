@@ -81,7 +81,7 @@ async function main() {
   const pages = createCloudPageRegistry({ rootDir: ROOT_DIR, store });
   const history = createCloudPublishHistory(store);
   const artifacts = createArtifactStore({ store });
-  const worker = createUploadWorker({ history, artifacts });
+  const worker = createUploadWorker({ history, artifacts, enqueue: enqueueUploadJob });
 
   let shuttingDown = false;
   let triggerTimer = null;
