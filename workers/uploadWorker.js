@@ -391,6 +391,9 @@ async function processUploadJob(job, context = {}) {
     if (job.data.videoScriptPrompt) {
       renderOverrides.video_script_prompt = String(job.data.videoScriptPrompt);
     }
+    if (job.data.bgmType !== undefined) renderOverrides.bgm_type = String(job.data.bgmType);
+    if (job.data.bgmVolume !== undefined) renderOverrides.bgm_volume = Number(job.data.bgmVolume);
+    if (job.data.bgmFile) renderOverrides.bgm_file = String(job.data.bgmFile);
     Object.assign(renderOverrides, subtitleStyleOverrides(job.data));
 
     // ---- Step 1: MoneyPrinterTurbo generation ----

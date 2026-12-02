@@ -157,6 +157,7 @@ async function run() {
     assert.strictEqual(payload.videoLanguage, 'ur');
     assert.strictEqual(payload.videoSource, 'pexels');
     assert.strictEqual(payload.videoTerms, 'calm nature, night sky');
+    assert.strictEqual(payload.bgmType, '', 'Quran reels render without background music');
     assert.ok(payload.hook, 'respectful grounded hook is sent to the renderer');
     assert.ok(
       payload.videoScript.startsWith(payload.hook),
