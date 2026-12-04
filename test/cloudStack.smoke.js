@@ -295,7 +295,7 @@ async function run() {
     description: 'Invented caption',
   });
   const source = JSON.parse(
-    fs.readFileSync(path.join(repoRoot, 'config', 'quran-fussilat-19-25.json'), 'utf8')
+    fs.readFileSync(path.join(repoRoot, 'config', 'quran-fussilat-19-35.json'), 'utf8')
   );
   const ayah22 = source.ayahs.find((item) => Number(item.ayah) === 22);
   assert.strictEqual(quranPayload.postType, 'reel');

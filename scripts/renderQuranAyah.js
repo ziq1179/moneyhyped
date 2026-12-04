@@ -6,7 +6,7 @@
  * Usage:
  *   node scripts/renderQuranAyah.js --ayah 22
  *
- * The narration is copied only from config/quran-fussilat-19-25.json. Nothing
+ * The narration is copied only from config/quran-fussilat-19-35.json. Nothing
  * is invented by the model. Output is the standard 9:16 MPT task artifact.
  */
 
@@ -19,7 +19,7 @@ loadEnv();
 const { requestVideoGeneration, pollTaskCompletion } = require('../lib/moneyPrinterClient');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const SOURCE_PATH = path.join(ROOT_DIR, 'config', 'quran-fussilat-19-25.json');
+const SOURCE_PATH = path.join(ROOT_DIR, 'config', 'quran-fussilat-19-35.json');
 const CONFIG_PATH = path.join(ROOT_DIR, 'config', 'quranAutopilot.json');
 const STATE_PATH = path.join(ROOT_DIR, 'data', 'quran-autopilot-state.json');
 

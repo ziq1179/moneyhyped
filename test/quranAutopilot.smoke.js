@@ -62,8 +62,8 @@ async function run() {
     windowEndLocal: '20:00',
     minGapMinutes: 180,
     startAyah: 19,
-    endAyah: 25,
-    sourceFile: 'config/quran-fussilat-19-25.json',
+    endAyah: 35,
+    sourceFile: 'config/quran-fussilat-19-35.json',
     topicPrompt: 'Source: {source}. Write {count} posts. Avoid {avoid}.',
   };
   fs.writeFileSync(configPath, JSON.stringify(config));
@@ -103,19 +103,19 @@ async function run() {
   // ---------- rotation + grounding ----------
   assert.strictEqual(autopilot.wrap(19), 19);
   assert.strictEqual(autopilot.wrap(25), 25);
-  assert.strictEqual(autopilot.wrap(26), 19, 'wraps from 25 back to 19');
-  assert.strictEqual(autopilot.wrap(18), 25, 'wraps backwards to 25');
-  assert.strictEqual(autopilot.wrap(32), 25, 'wraps across multiple cycles');
-  assert.strictEqual(autopilot.wrap(33), 19, 'wraps exactly onto the start');
+  assert.strictEqual(autopilot.wrap(36), 19, 'wraps from 35 back to 19');
+  assert.strictEqual(autopilot.wrap(18), 35, 'wraps backwards to 35');
+  assert.strictEqual(autopilot.wrap(52), 35, 'wraps across multiple cycles');
+  assert.strictEqual(autopilot.wrap(53), 19, 'wraps exactly onto the start');
 
-  const source = autopilot.sourceForAyat([19, 25]);
+  const source = autopilot.sourceForAyat([19, 35]);
   assert.strictEqual(source.length, 2);
   assert.ok(source[0].includes('آیت 19'));
   assert.ok(source[0].includes('اردو ترجمہ:'));
   assert.ok(source[0].includes('مختصر تفسیر:'));
-  assert.ok(source[1].includes('آیت 25'));
-  assert.throws(() => autopilot.sourceForAyat([26]), /no tafseer source found for ayah 26/);
-  console.log('ok  - quran: ayah 19-25 rotation wraps, tafseer source lookup is grounded');
+  assert.ok(source[1].includes('آیت 35'));
+  assert.throws(() => autopilot.sourceForAyat([36]), /no tafseer source found for ayah 36/);
+  console.log('ok  - quran: ayah 19-35 rotation wraps, tafseer source lookup is grounded');
 
   // ---------- dry run ----------
   const preview = await autopilot.runOnce({ dryRun: true });
@@ -142,7 +142,7 @@ async function run() {
   assert.strictEqual(enqueued.length, 3);
   assert.deepStrictEqual(
     enqueued.map((payload) => payload.taskId),
-    ['fussilat-41:19', 'fussilat-41:20', 'fussilat-41:21']
+    ['fussilat-41:19:reel', 'fussilat-41:20:reel', 'fussilat-41:21:reel']
   );
   for (const [index, payload] of enqueued.entries()) {
     assert.strictEqual(payload.postType, 'reel');
@@ -204,6 +204,65 @@ async function run() {
   assert.strictEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')).enabled, false);
   assert.strictEqual((await autopilot.runOnce({ force: true })).skipped, 'disabled');
   console.log('ok  - quran: enable/disable persists in config/quranAutopilot.json');
+
+  // ---------- reel + text posts ----------
+  {
+    const temp2 = path.join(os.tmpdir(), `lvb-quran-txt-${crypto.randomBytes(6).toString('hex')}`);
+    fs.mkdirSync(temp2, { recursive: true });
+    const cfg2 = {
+      ...config,
+      enabled: true,
+      textPostsPerDay: 2,
+      endAyah: 35,
+      sourceFile: 'config/quran-fussilat-19-35.json',
+      minGapMinutes: 120,
+    };
+    fs.writeFileSync(path.join(temp2, 'quranAutopilot.json'), JSON.stringify(cfg2));
+    const enq2 = [];
+    let id2 = 100;
+    let genCalls = 0;
+    const ap2 = createQuranAutopilot({
+      rootDir: ROOT_DIR,
+      configPath: path.join(temp2, 'quranAutopilot.json'),
+      statePath: path.join(temp2, 'state.json'),
+      config: cfg2,
+      clock: () => FIXED_NOW,
+      random: () => 0.5,
+      generator: {
+        generate: async ({ count, prompt }) => {
+          genCalls += 1;
+          assert.ok(prompt.includes('آیت'), 'grounded source in prompt');
+          return Array.from({ length: count }, (_, i) => ({
+            topic: `سورۃ فصلت: آیت ${19 + i}`,
+            title: `آیت ${19 + i}`,
+            hook: `آیت ${19 + i} کا پیغام`,
+            script: `یہ سورۃ فصلت کی آیت ${19 + i} کا خلاصہ ہے۔`,
+            caption: `سورۃ فصلت آیت ${19 + i} کا پیغام۔ #قرآن`,
+          }));
+        },
+      },
+      enqueue: async (payload) => { enq2.push(payload); id2 += 1; return { id: String(id2) }; },
+      pages: { resolve: (id) => ({ id, name: 'Quran Tafheem', token: 'EAA-test-token' }) },
+      logger: { log() {} },
+    });
+
+    const res2 = await ap2.runOnce();
+    assert.strictEqual(res2.ran, true);
+    assert.strictEqual(enq2.length, 5, '3 reels + 2 text posts');
+    assert.strictEqual(genCalls, 2, 'separate generation for reels and text');
+    const reels = enq2.filter((p) => p.postType === 'reel');
+    const texts = enq2.filter((p) => p.postType === 'text');
+    assert.strictEqual(reels.length, 3);
+    assert.strictEqual(texts.length, 2);
+    assert.ok(reels.every((p) => p.videoScript && p.voiceName === 'ur-PK-AsadNeural'));
+    assert.ok(texts.every((p) => !p.videoScript && !p.voiceName));
+    assert.ok(texts.every((p) => p.description && p.pageId === '1360698820465218'));
+    const st2 = loadState(path.join(temp2, 'state.json'));
+    assert.strictEqual(st2.nextAyah, 24, 'rotation advanced by 5 ayahs');
+    assert.strictEqual(st2.entries.length, 5);
+    console.log('ok  - quran: 3 reels + 2 text posts/day, rotation advances by total');
+    fs.rmSync(temp2, { recursive: true, force: true });
+  }
 
   // ---------- worker text post path ----------
   const { UnrecoverableError } = require('bullmq');

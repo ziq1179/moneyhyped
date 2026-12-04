@@ -9,7 +9,7 @@
  *   node scripts/quranAutopilot.js --dry-run       preview Urdu posts, post nothing
  *
  * Settings: config/quranAutopilot.json
- * Grounding: config/quran-fussilat-19-25.json (Urdu tafseer summaries)
+ * Grounding: config/quran-fussilat-19-35.json (Urdu tafseer summaries)
  * Token:     .env (FB_PAGE_TOKEN_1360698820465218)
  */
 

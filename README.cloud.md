@@ -90,7 +90,7 @@ The composer has a **Generate & publish** card with two options:
 - **Topic Reel** — MoneyPrinterTurbo writes the narration from a user topic
   (Groq-backed, same as the autopilot).
 - **Quran Ayah Reel** — ayah 19–25 of Surah Fussilat; the Urdu narration is
-  copied verbatim from `config/quran-fussilat-19-25.json`, never invented by a
+  copied verbatim from `config/quran-fussilat-19-35.json`, never invented by a
   model. Title and caption are filled from the curated source.
 
 From the deployed UI the request is stored as a manual trigger; the local
