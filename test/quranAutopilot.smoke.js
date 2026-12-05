@@ -82,7 +82,7 @@ async function run() {
       generate: async ({ count, prompt, avoid }) => {
         assert.strictEqual(count, 3);
         seenPrompt = prompt;
-        assert.ok(Array.isArray(avoid));
+        assert.deepStrictEqual(avoid, [], 'rotation, not labels, prevents repeats');
         return FAKE_POSTS;
       },
     },

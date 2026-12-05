@@ -155,6 +155,28 @@ async function run() {
     { count: 1, maxCaptionChars: 600, avoidKeys: urduAvoid }
   );
   assert.strictEqual(urduRepeat.length, 0, 'identical Urdu topics are still repeats');
+
+  // Placeholder / mojibake output must never reach Facebook.
+  const placeholderPosts = normalizePosts(
+    {
+      posts: [
+        {
+          topic: 'سورۃ فصلت: آیت 20',
+          title: 'آیت ۲۰',
+          caption: '??? ?? ?? ??? ?? ???? ***** ?????',
+        },
+        {
+          topic: 'سورۃ فصلت: آیت 21',
+          title: 'آیت ۲۱',
+          caption: 'یہ متن ٹھیک ہے۔ تفسیر جاری ہے۔',
+        },
+      ],
+    },
+    { count: 2, maxCaptionChars: 2000, avoidKeys: [] }
+  );
+  assert.strictEqual(placeholderPosts.length, 1, 'garbage captions are dropped');
+  assert.strictEqual(placeholderPosts[0].topic, 'سورۃ فصلت: آیت 21', 'clean post survives');
+
   assert.strictEqual(
     buildHookScript('Opening line', 'Opening line. Details follow.'),
     'Opening line. Details follow.',

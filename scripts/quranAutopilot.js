@@ -63,12 +63,18 @@ function printResult(result) {
     return;
   }
   console.log('');
+  const reelCount = result.entries.filter((entry) => entry.postType === 'reel').length;
+  const textCount = result.entries.filter((entry) => entry.postType !== 'reel').length;
+  const kindLabel = [reelCount ? `${reelCount} Reel${reelCount === 1 ? '' : 's'}` : null, textCount ? `${textCount} text` : null]
+    .filter(Boolean)
+    .join(' + ');
   console.log(
-    `  ${result.dryRun ? 'Preview' : 'Planned'}: ${result.entries.length} Urdu text posts ` +
+    `  ${result.dryRun ? 'Preview' : 'Planned'}: ${kindLabel} posts ` +
       `for ${result.page.name} on ${result.today}`
   );
   for (const entry of result.entries) {
-    console.log(`  ${entry.localTime}  آیت ${entry.ayah}  ${entry.title}`);
+    const tag = entry.postType === 'reel' ? '🎬' : '📝';
+    console.log(`  ${entry.localTime} ${tag} آیت ${entry.ayah}  ${entry.title}`);
     console.log(`             ${entry.text}`);
   }
   console.log('');
@@ -91,8 +97,11 @@ async function main() {
 
   const checkMs = Math.max(10000, Number(process.env.QURAN_AUTOPILOT_CHECK_MS) || 60000);
   console.log('');
-  console.log('  Local Video Bot — Quran Tafheem text autopilot');
-  console.log(`  Fussilat 41:${config.startAyah}-${config.endAyah}, ${config.postsPerDay} posts/day`);
+  console.log('  Local Video Bot — Quran Tafheem autopilot');
+  console.log(
+    `  Fussilat 41:${config.startAyah}-${config.endAyah}, ${config.postsPerDay} Reels + ` +
+      `${config.textPostsPerDay || 0} text posts/day`
+  );
   console.log(
     `  plans at ${config.generateAtLocal} local, publishes ${config.windowStartLocal}-${config.windowEndLocal}`
   );
