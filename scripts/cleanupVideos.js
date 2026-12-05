@@ -21,6 +21,7 @@
  */
 
 const fs = require('fs').promises;
+const fsSync = require('fs');
 const path = require('path');
 const { loadEnv } = require('../lib/loadEnv');
 
@@ -28,7 +29,15 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 loadEnv(path.join(ROOT_DIR, '.env'));
 loadEnv(path.join(ROOT_DIR, '.env.local'));
 
-const DEFAULT_TASKS_DIR = path.resolve(ROOT_DIR, '..', 'MoneyPrinterTurbo', 'storage', 'tasks');
+// This repo vendors MoneyPrinterTurbo under vendor/, but some installs keep it
+// as a sibling directory. Prefer whichever actually exists so local rendered
+// artifacts are not silently skipped.
+const DEFAULT_TASKS_DIR =
+  [
+    path.resolve(ROOT_DIR, 'vendor', 'MoneyPrinterTurbo', 'storage', 'tasks'),
+    path.resolve(ROOT_DIR, '..', 'MoneyPrinterTurbo', 'storage', 'tasks'),
+  ].find((dir) => fsSync.existsSync(dir)) ||
+  path.resolve(ROOT_DIR, '..', 'MoneyPrinterTurbo', 'storage', 'tasks');
 const QUEUE_JOB_STATES = ['waiting', 'active', 'delayed', 'prioritized', 'paused'];
 
 function argValue(name) {
