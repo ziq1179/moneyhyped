@@ -21,6 +21,7 @@ const {
   createTopicGenerator,
 } = require('../lib/groqTopics');
 const {
+  buildSlots,
   createAutopilotScheduler,
   loadState,
   timeToMinutes,
@@ -121,6 +122,39 @@ async function run() {
   );
   assert.strictEqual(withScript[0].hook, 'Opening line', 'hook is preserved');
   assert.strictEqual(withScript[0].script, 'S', 'explicit narration script is preserved');
+
+  // Urdu topics that only share an ayah number must not be treated as repeats.
+  const urduAvoid = ['سورۃ فصیلت آیت 23 میں کفار کا رویہ'];
+  const urduDistinct = normalizePosts(
+    {
+      posts: [
+        {
+          topic: 'سورۃ فصیلت آیت 23 میں مومنوں کا کردار',
+          title: 'T',
+          caption: 'C',
+        },
+      ],
+    },
+    { count: 1, maxCaptionChars: 600, avoidKeys: urduAvoid }
+  );
+  assert.strictEqual(
+    urduDistinct.length,
+    1,
+    'Urdu topics are compared by their words, not just the ayah number'
+  );
+  const urduRepeat = normalizePosts(
+    {
+      posts: [
+        {
+          topic: 'سورۃ فصیلت آیت 23 میں کفار کا رویہ',
+          title: 'T',
+          caption: 'C',
+        },
+      ],
+    },
+    { count: 1, maxCaptionChars: 600, avoidKeys: urduAvoid }
+  );
+  assert.strictEqual(urduRepeat.length, 0, 'identical Urdu topics are still repeats');
   assert.strictEqual(
     buildHookScript('Opening line', 'Opening line. Details follow.'),
     'Opening line. Details follow.',
@@ -209,6 +243,57 @@ async function run() {
   assert.ok(slots[0].localTime >= '09:00' && slots[4].localTime <= '21:00');
   assert.strictEqual(timeToMinutes('21:00') - timeToMinutes('09:00'), 720);
   console.log('ok  - slots: five increasing times inside 09:00-21:00 with 90m gaps');
+
+  // A late start must still respect render lead time and never spill past end.
+  const lateNow = new Date(2026, 10, 28, 10, 14, 0);
+  const lateSlots = buildSlots({
+    date: lateNow,
+    count: 5,
+    startLocal: '09:00',
+    endLocal: '21:00',
+    minGapMinutes: 90,
+    random: () => 0,
+    now: lateNow,
+  });
+  assert.strictEqual(lateSlots[0].localTime, '11:00', 'first slot keeps a 45-minute lead');
+  assert.ok(lateSlots[4].localTime <= '21:00', 'late-start slots stay inside the window');
+
+  // If the configured gap no longer fits, compress it but stay inside the day.
+  const compressedNow = new Date(2026, 10, 28, 19, 0, 0);
+  const compressedSlots = buildSlots({
+    date: compressedNow,
+    count: 5,
+    startLocal: '09:00',
+    endLocal: '21:00',
+    minGapMinutes: 90,
+    random: () => 0,
+    now: compressedNow,
+  });
+  assert.ok(compressedSlots[0].localTime >= '19:45', 'compressed batch still waits for the lead');
+  assert.ok(compressedSlots[4].localTime <= '21:00', 'compressed batch ends inside the window');
+  for (let index = 1; index < compressedSlots.length; index += 1) {
+    assert.ok(
+      compressedSlots[index].unixSeconds > compressedSlots[index - 1].unixSeconds,
+      'compressed slots still increase'
+    );
+  }
+
+  // Too late to fit the batch: fail loudly rather than schedule in the past.
+  assert.throws(
+    () =>
+      buildSlots({
+        date: new Date(2026, 10, 28, 20, 30, 0),
+        count: 5,
+        startLocal: '09:00',
+        endLocal: '21:00',
+        minGapMinutes: 90,
+        random: () => 0,
+        now: new Date(2026, 10, 28, 20, 30, 0),
+      }),
+    /not enough time left/,
+    'a too-late batch is rejected'
+  );
+  console.log('ok  - slots: late starts keep 45m lead and clamp/compress inside the window');
 
   // ---------- daily batch ----------
   const enqueued = [];
