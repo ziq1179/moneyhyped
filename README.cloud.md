@@ -16,6 +16,10 @@ and serves the UI/API:
 - **Local machine** — MoneyPrinterTurbo API (`:8080`), the BullMQ worker, and
   both local autopilots keep generating Reels exactly as before.
 
+> Want the PC to be optional? See [`README.oracle-free.md`](README.oracle-free.md)
+> for running the renderer, Redis and autopilots on an always-on Oracle Cloud
+> free VM (same code, no paid tier).
+
 Because rendering is local, Vercel does **not** need Redis. The deployed
 `/api/queue` reports `unavailable: true` plus `manual: true` and on-demand
 trigger counts. The cloud Publish button writes a `manual_triggers` row in
